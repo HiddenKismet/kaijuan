@@ -1,5 +1,7 @@
 package doc
 
+import "strings"
+
 type histEntry struct {
 	path string
 	y    float32
@@ -35,7 +37,7 @@ func (h *History) Push(path string) {
 	if path == "" {
 		return
 	}
-	if h.Current() == path {
+	if strings.EqualFold(h.Current(), path) {
 		return
 	}
 	if h.i < len(h.items)-1 {
