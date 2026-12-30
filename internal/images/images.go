@@ -171,6 +171,7 @@ func localFile(raw, dir string) (string, bool, error) {
 	if isUNC(raw) || isDevice(raw) {
 		return "", false, fmt.Errorf("拒绝网络路径")
 	}
+	raw = localDest(raw)
 	if winAbs(raw) {
 		return checkedLocal(filepath.Clean(raw))
 	}
@@ -194,6 +195,13 @@ func localFile(raw, dir string) (string, bool, error) {
 		path = filepath.Join(dir, path)
 	}
 	return checkedLocal(filepath.Clean(path))
+}
+
+func localDest(raw string) string {
+	if i := strings.IndexAny(raw, "?#"); i >= 0 {
+		return raw[:i]
+	}
+	return raw
 }
 
 func checkedLocal(path string) (string, bool, error) {
