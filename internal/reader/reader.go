@@ -285,6 +285,9 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	if keepScroll {
 		y = r.scroll.Y()
 	}
+	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) {
+		r.history.SetScroll(r.scroll.Y())
+	}
 	r.path.Set(d.Path)
 	r.errText.Set("")
 	r.dir = filepath.Dir(d.Path)
@@ -558,9 +561,11 @@ func (r *Reader) Forward() {
 func (r *Reader) stepHistory(move, undo func() string) {
 	anchor := r.anchor.Peek()
 	r.anchor.Set("")
+	r.history.SetScroll(r.scroll.Y())
 	target := move()
 	r.Open(target, false)
 	if samePath(r.path.Peek(), target) {
+		r.restoreScroll(r.history.Scroll())
 		return
 	}
 	undo()
