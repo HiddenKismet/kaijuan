@@ -80,6 +80,7 @@ type Reader struct {
 	modTime    time.Time
 	modSize    int64
 	fileID     os.FileInfo
+	rootID     os.FileInfo
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
@@ -206,7 +207,7 @@ func (r *Reader) showWelcome() {
 	r.path.Set("")
 	r.errText.Set("")
 	r.dir = ""
-	r.rootDir = ""
+	r.setRoot("")
 	r.expanded = map[string]bool{}
 	r.imageFiles = nil
 	r.setSource("")
@@ -296,7 +297,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	r.errText.Set("")
 	r.dir = filepath.Dir(d.Path)
 	if r.rootDir == "" || !insideRoot(r.rootDir, d.Path) {
-		r.rootDir = r.dir
+		r.setRoot(r.dir)
 		r.expanded = map[string]bool{}
 	} else {
 		if r.expanded == nil {
@@ -347,7 +348,7 @@ func (r *Reader) OpenFolder(dir string) {
 		return
 	}
 	r.errText.Set("")
-	r.rootDir = dir
+	r.setRoot(dir)
 	r.expanded = map[string]bool{}
 	r.rebuildFiles()
 	if r.persist {
@@ -366,18 +367,23 @@ func (r *Reader) Reload(keepScroll bool) {
 	}
 	d, err := doc.Load(p)
 	if err != nil {
-		if next := r.renamedOpenFile(); next != "" {
+		r.retargetMissingRoot()
+		if next := r.locatedOpenFile(); next != "" {
 			r.followOpenFile(next)
 			return
 		}
-		r.errText.Set("无法读取文件：" + err.Error())
-		return
+		p = r.path.Peek()
+		d, err = doc.Load(p)
+		if err != nil {
+			r.errText.Set("无法读取文件：" + err.Error())
+			return
+		}
 	}
 	y := r.scroll.Y()
 	r.errText.Set("")
 	r.setSource(d.Source)
 	if r.rootDir == "" && d.Path != "" {
-		r.rootDir = filepath.Dir(d.Path)
+		r.setRoot(filepath.Dir(d.Path))
 	}
 	r.rebuildFiles()
 	r.words.Set(doc.WordCount(d.Source))

@@ -37,7 +37,8 @@ func (r *Reader) checkDisk() {
 	path := r.path.Peek()
 	if path != "" {
 		if _, err := os.Stat(path); err != nil {
-			if next := r.renamedOpenFile(); next != "" {
+			r.retargetMissingRoot()
+			if next := r.locatedOpenFile(); next != "" {
 				r.followOpenFile(next)
 			}
 		}
@@ -89,6 +90,109 @@ func (r *Reader) noteFileID(path string) {
 	r.fileID = info
 }
 
+func (r *Reader) setRoot(dir string) {
+	r.rootDir = dir
+	if dir == "" {
+		r.rootID = nil
+		return
+	}
+	info, err := openFileInfo(dir)
+	if err != nil {
+		r.rootID = nil
+		return
+	}
+	r.rootID = info
+}
+
+func (r *Reader) retargetMissingRoot() {
+	if r.rootDir == "" || r.rootID == nil {
+		return
+	}
+	if _, err := os.Stat(r.rootDir); err == nil {
+		return
+	}
+	parent := filepath.Dir(r.rootDir)
+	if parent == "" || samePath(parent, r.rootDir) {
+		return
+	}
+	ents, err := os.ReadDir(parent)
+	if err != nil {
+		return
+	}
+	match := ""
+	for _, e := range ents {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		cand := filepath.Join(parent, e.Name())
+		info, err := openFileInfo(cand)
+		if err != nil || !os.SameFile(r.rootID, info) {
+			continue
+		}
+		if match != "" {
+			return
+		}
+		match = cand
+	}
+	if match == "" {
+		return
+	}
+	old := r.rootDir
+	next := cleanPath(match)
+	rebase := func(path string) string { return rebasePath(path, old, next) }
+	r.history.MapPaths(rebase)
+	if r.path.Peek() != "" {
+		r.path.Set(rebase(r.path.Peek()))
+	}
+	if r.dir != "" {
+		r.dir = rebase(r.dir)
+	}
+	if r.last != "" {
+		r.last = rebase(r.last)
+	}
+	if r.expanded != nil {
+		expanded := map[string]bool{}
+		for path, on := range r.expanded {
+			expanded[rebase(path)] = on
+		}
+		r.expanded = expanded
+	}
+	if r.persist {
+		r.recent.Set(mapRecent(r.recent.Peek(), rebase))
+		r.save()
+	}
+	r.setRoot(next)
+	if r.refresh != nil {
+		r.refresh()
+	}
+}
+
+func rebasePath(path, oldRoot, newRoot string) string {
+	path, oldRoot, newRoot = cleanPath(path), cleanPath(oldRoot), cleanPath(newRoot)
+	if path == "" || oldRoot == "" || newRoot == "" {
+		return path
+	}
+	if samePath(path, oldRoot) {
+		return newRoot
+	}
+	if !insideRoot(oldRoot, path) {
+		return path
+	}
+	rel, err := filepath.Rel(oldRoot, path)
+	if err != nil {
+		return path
+	}
+	return cleanPath(filepath.Join(newRoot, rel))
+}
+
+func mapRecent(list []string, rebase func(string) string) []string {
+	out := make([]string, len(list))
+	for i, p := range list {
+		out[i] = rebase(p)
+	}
+	return normalizeRecent(out)
+}
+
 func openFileInfo(path string) (os.FileInfo, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -98,31 +202,51 @@ func openFileInfo(path string) (os.FileInfo, error) {
 	return f.Stat()
 }
 
-// renamedOpenFile returns the one Markdown file in the open file's folder
-// that is the same file as the one the reader opened, or "".
-func (r *Reader) renamedOpenFile() string {
-	if r.fileID == nil {
-		return ""
-	}
-	dir := filepath.Dir(r.path.Peek())
-	ents, err := os.ReadDir(dir)
-	if err != nil {
+func (r *Reader) locatedOpenFile() string {
+	if r.fileID == nil || r.rootDir == "" {
 		return ""
 	}
 	match := ""
-	for _, e := range ents {
-		if e.IsDir() || !isMarkdown(e.Name()) {
-			continue
+	ambiguous := false
+	var walk func(dir string)
+	walk = func(dir string) {
+		if ambiguous {
+			return
 		}
-		cand := filepath.Join(dir, e.Name())
-		info, err := openFileInfo(cand)
-		if err != nil || !os.SameFile(r.fileID, info) {
-			continue
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			return
 		}
-		if match != "" {
-			return ""
+		for _, e := range ents {
+			if ambiguous {
+				return
+			}
+			if strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			full := filepath.Join(dir, e.Name())
+			if e.IsDir() {
+				walk(full)
+				continue
+			}
+			if !isMarkdown(e.Name()) {
+				continue
+			}
+			info, err := openFileInfo(full)
+			if err != nil || !os.SameFile(r.fileID, info) {
+				continue
+			}
+			if match != "" && !samePath(match, full) {
+				ambiguous = true
+				match = ""
+				return
+			}
+			match = full
 		}
-		match = cand
+	}
+	walk(r.rootDir)
+	if ambiguous || match == "" || samePath(match, r.path.Peek()) {
+		return ""
 	}
 	return match
 }
@@ -136,6 +260,10 @@ func (r *Reader) followOpenFile(next string) {
 	r.history.ReplacePath(old, next)
 	r.path.Set(next)
 	r.dir = filepath.Dir(next)
+	if r.expanded == nil {
+		r.expanded = map[string]bool{}
+	}
+	expandAncestors(r.rootDir, next, r.expanded)
 	r.last = next
 	if r.persist {
 		r.recent.Set(replaceRecent(r.recent.Peek(), old, next))
