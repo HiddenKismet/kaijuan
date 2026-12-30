@@ -656,22 +656,25 @@ func (r *Reader) documentPane() {
 				}
 				return s.MaxWidth(theme.Of(theme.Parse(r.theme.Get())).FontSize * z * theme.WideMeasure)
 			})).Children(func() {
-				ui.Dynamic(func() {
-					_ = r.gen.Get()
-					_ = r.theme.Get()
-					_ = r.zoom.Get()
-					_ = r.path.Get()
-					_ = r.source.Get()
+				ui.Show(func() bool { return r.path.Get() == "" && r.source.Get() == "" }, func() {
 					_ = r.recent.Get()
-					r.headBox = map[int]ui.Element{}
-					if r.emptyWelcome() {
-						r.md = nil
-						r.welcomePane()
-						return
-					}
-					r.opts = r.makeOptions()
-					r.md = mdview.View(r.source, r.opts)
-					r.md.HighlightText(r.found)
+					r.md = nil
+					r.welcomePane()
+				})
+				ui.Show(func() bool { return r.path.Get() != "" || r.source.Get() != "" }, func() {
+					ui.Dynamic(func() {
+						_ = r.theme.Get()
+						_ = r.zoom.Get()
+						_ = r.line.Get()
+						r.headBox = map[int]ui.Element{}
+						if r.opts != nil && r.opts.Theme != nil && r.opts.Theme.LineHeight != r.line.Peek() {
+							r.found = r.newHighlight()
+							r.foundRev.Update(func(n int) int { return n + 1 })
+						}
+						r.opts = r.makeOptions()
+						r.md = mdview.View(r.source, r.opts)
+						r.md.HighlightText(r.found)
+					})
 				})
 				ui.Effect(func() {
 					_ = r.gen.Get()
