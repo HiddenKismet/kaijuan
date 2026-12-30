@@ -139,6 +139,11 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			md.WriteString(htmlList(n, n.Data == "ol"))
 			md.WriteString("\n")
 			flush()
+		case "dl":
+			flush()
+			md.WriteString(htmlDefinitionList(n))
+			md.WriteString("\n")
+			flush()
 		default:
 			if pics := inlinePics(n, ""); len(pics) > 0 && onlyImages(n) {
 				flushImages(pics)
@@ -434,6 +439,25 @@ func htmlList(n *html.Node, ordered bool) string {
 		b.WriteString(strings.TrimSpace(htmlInline(c)))
 		b.WriteByte('\n')
 		i++
+	}
+	return b.String()
+}
+
+func htmlDefinitionList(n *html.Node) string {
+	var b strings.Builder
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode {
+			continue
+		}
+		switch strings.ToLower(c.Data) {
+		case "dt", "dd":
+			text := strings.TrimSpace(htmlInline(c))
+			if text == "" {
+				continue
+			}
+			b.WriteString(text)
+			b.WriteString("\n\n")
+		}
 	}
 	return b.String()
 }
