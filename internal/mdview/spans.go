@@ -1212,16 +1212,27 @@ func (sb *spanBuilder) htmlStyle(s spanStyle) spanStyle {
 // imagesOnly reports whether the inlines are images, and the spaces
 // between them, alone: a paragraph showing them as images.
 func imagesOnly(in []parser.Inline) bool {
+	n, ok := imageOnlyCount(in, 0, len(in))
+	return ok && n > 0
+}
+
+func imageOnlyCount(in []parser.Inline, from, to int) (int, bool) {
 	n := 0
-	for k := 0; k < len(in); k = in[k].Next {
+	for k := from; k < to; k = in[k].Next {
 		switch in[k].Kind {
 		case parser.Image:
 			n++
 		case parser.SoftBreak, parser.LineBreak:
 		case parser.Text:
 			if strings.TrimSpace(in[k].Text) != "" {
-				return false
+				return 0, false
 			}
+		case parser.Link:
+			c, ok := imageOnlyCount(in, k+1, in[k].Next)
+			if !ok {
+				return 0, false
+			}
+			n += c
 		case parser.HTML:
 			if _, _, ok := htmlImage(in[k].Text); ok {
 				n++
@@ -1231,12 +1242,12 @@ func imagesOnly(in []parser.Inline) bool {
 			if t == "a" || t == "br" {
 				continue
 			}
-			return false
+			return 0, false
 		default:
-			return false
+			return 0, false
 		}
 	}
-	return n > 0
+	return n, true
 }
 
 func htmlImage(tag string) (src, alt string, ok bool) {

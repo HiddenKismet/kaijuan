@@ -29,11 +29,12 @@ func TestLinkedMarkdownImagePaintsAndOpens(t *testing.T) {
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("linked markdown image did not paint, blue=%d texts=%q", n, tt.Texts())
 	}
-	img := tt.Image().Bounds()
+	shot := tt.Image()
+	img := shot.Bounds()
 	clicked := false
 	for y := img.Min.Y; y < img.Max.Y && !clicked; y++ {
 		for x := img.Min.X; x < img.Max.X; x++ {
-			c := tt.Image().RGBAAt(x, y)
+			c := shot.RGBAAt(x, y)
 			if c.B > 140 && c.R < 40 && c.G < 100 {
 				tt.ClickAt(ui.Point{X: float32(x + 2), Y: float32(y + 2)})
 				clicked = true
