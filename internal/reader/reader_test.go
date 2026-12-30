@@ -973,6 +973,31 @@ func TestReloadAndThemeKeepScroll(t *testing.T) {
 	}
 }
 
+func TestMissingLinkErrorSurvivesWatch(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(p, []byte("[go missing](missing.md)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1280, 800)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	clickLink(t, tt, "go missing")
+	if !tt.HasText("无法读取文件") {
+		t.Fatalf("missing link left no status: %q", tt.Texts())
+	}
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("无法读取文件") {
+		t.Fatalf("watch cleared the missing-link status: %q", tt.Texts())
+	}
+	if r.path.Peek() != p && filepath.Clean(r.path.Peek()) != filepath.Clean(p) {
+		t.Fatalf("missing link changed the open file to %q", r.path.Peek())
+	}
+}
+
 func TestWatchReportsMissingOpenFile(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "a.md")
