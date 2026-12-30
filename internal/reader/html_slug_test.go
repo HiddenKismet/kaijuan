@@ -53,6 +53,44 @@ func TestHTMLHeadingListedInOutline(t *testing.T) {
 	}
 }
 
+func TestHTMLHeadingSlugWinsOverLaterMarkdownHeading(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.md")
+	var b strings.Builder
+	b.WriteString("[go](#title)\n\n")
+	for i := 0; i < 30; i++ {
+		b.WriteString("pad paragraph\n\n")
+	}
+	b.WriteString("<h2>Title</h2>\n\nhtml arrived\n\n")
+	for i := 0; i < 30; i++ {
+		b.WriteString("later pad\n\n")
+	}
+	b.WriteString("## Title\n\nmarkdown arrived\n")
+	if err := os.WriteFile(p, []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	clickLink(t, tt, "go")
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	heads := r.heads.Peek()
+	if len(heads) != 2 || heads[0].Anchor != "title" || heads[1].Anchor != "title-1" {
+		t.Fatalf("outline heads=%+v", heads)
+	}
+	htmlAt, htmlOK := tt.Find("html arrived")
+	mdAt, mdOK := tt.Find("markdown arrived")
+	if !htmlOK || htmlAt.Y < 0 || htmlAt.Y > 200 {
+		t.Fatalf("slug scrolled past the HTML heading: y=%v html=%v ok=%v md=%v mdOK=%v", r.scroll.Y(), htmlAt, htmlOK, mdAt, mdOK)
+	}
+	if mdOK && mdAt.Y >= 0 && mdAt.Y < 640 {
+		t.Fatalf("slug landed on the later Markdown heading: y=%v html=%v md=%v", r.scroll.Y(), htmlAt, mdAt)
+	}
+}
+
 func TestMarkdownHeadingSlugStillScrolls(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "a.md")

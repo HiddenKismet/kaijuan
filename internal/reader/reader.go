@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -706,30 +704,9 @@ func (r *Reader) makeOptions() *mdview.Options {
 	return o
 }
 
-func headingPlain(d *parser.Document, i int) string {
-	return parser.PlainText(d.Inlines(i))
-}
-
 func headingAnchorBlock(d *parser.Document, name string) int {
 	if dec, err := url.PathUnescape(name); err == nil {
 		name = dec
 	}
-	name = strings.ToLower(name)
-	seen := map[string]int{}
-	for i := 1; i < d.Len(); i++ {
-		if d.Block(i).Kind != parser.Heading {
-			continue
-		}
-		slug := mdview.Slug(headingPlain(d, i))
-		anchor := slug
-		for _, taken := seen[anchor]; taken; _, taken = seen[anchor] {
-			seen[slug]++
-			anchor = slug + "-" + strconv.Itoa(seen[slug])
-		}
-		seen[anchor] = 0
-		if anchor == name {
-			return i
-		}
-	}
-	return -1
+	return mdview.HeadingBlock(d, name)
 }
