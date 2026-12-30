@@ -53,6 +53,9 @@ type Options struct {
 	// paints alone. A zero span marks a cell covered by an earlier span.
 	// A Markdown file leaves this nil, and every cell stays one column.
 	TableColspans [][]int
+	// TableRowspans is the row span of each cell in that table. A zero
+	// span marks a cell covered by a rowspan above it.
+	TableRowspans [][]int
 
 	// OnLink receives the destination of a clicked link. Return true to
 	// handle the click or suppress it. If OnLink is nil or returns false,

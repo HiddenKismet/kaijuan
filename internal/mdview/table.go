@@ -216,6 +216,10 @@ func (st *viewState) table(c *ui.Context, r *blockRow) {
 	wrap.Children(func() {
 		grid := ui.Column().Style(style.BorderWidth(1), style.BorderColor(border), style.Radius(10), style.Overflow(style.Clip), style.NoShrink(true), style.Width(style.Fill)).Role(ui.RoleTable)
 		grid.Children(func() {
+			if tableHasRowspan(st) {
+				st.tableGrid(c, r, padX, padY, border, avail)
+				return
+			}
 			ui.For(kidsSignal(r), rowKey, func(row *blockRow) {
 				header := row.key.header
 				el := ui.Row().Role(ui.RoleRow).Style(style.Dynamic(func() style.Attr {
@@ -299,6 +303,101 @@ func stretchedWidths(widths []float32, avail float32) []float32 {
 		out[i] = w + extra*w/sum
 	}
 	return out
+}
+
+func tableHasRowspan(st *viewState) bool {
+	for _, row := range st.o.TableRowspans {
+		for _, span := range row {
+			if span > 1 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func tableRowspan(st *viewState, row, cell *blockRow) int {
+	spans := st.o.TableRowspans
+	if len(spans) == 0 || row.number == nil || cell.number == nil {
+		return 1
+	}
+	r, c := row.number.Peek(), cell.number.Peek()
+	if r < 0 || r >= len(spans) || c < 0 || c >= len(spans[r]) {
+		return 1
+	}
+	if spans[r][c] < 0 {
+		return 1
+	}
+	return spans[r][c]
+}
+
+func (st *viewState) tableGrid(c *ui.Context, r *blockRow, padX, padY float32, border Color, avail ui.Reader[ui.Size]) {
+	th := &st.th
+	ts := r.tab
+	board := ui.Box().Style(style.Width(style.Fill), style.Dynamic(func() style.Attr {
+		widths := stretchedWidths(ts.widths.Get(), avail.Get().Width-2)
+		tracks := make([]style.Track, len(widths))
+		for i, w := range widths {
+			tracks[i] = style.Fixed(w)
+		}
+		return style.Columns(style.Tracks(tracks...))
+	}))
+	board.Children(func() {
+		for _, row := range kidsSignal(r).Get() {
+			header := row.key.header
+			for _, cell := range kidsSignal(row).Get() {
+				colspan := tableColspan(st, row, cell)
+				rowspan := tableRowspan(st, row, cell)
+				if colspan == 0 || rowspan == 0 {
+					continue
+				}
+				role := ui.RoleCell
+				if header {
+					role = ui.RoleColumnHeader
+				}
+				box := ui.Column().Role(role).Style(style.Dynamic(func() style.Attr {
+					s := style.Of(
+						style.Padding(padY, padX),
+						style.ColumnStart(cell.number.Get()+1),
+						style.RowStart(row.number.Get()+1),
+						style.ColumnSpan(colspan),
+						style.RowSpan(rowspan),
+					)
+					if header {
+						s = style.Of(s, style.Background(th.TableHeader))
+					} else if row.number.Get()%2 == 1 && th.TableStripe.IsSet() {
+						s = style.Of(s, style.Background(th.TableStripe))
+					}
+					return s
+				}))
+				box.Label(cell.plain)
+				box.Material(columnRule{border, cell.number})
+				if row.number.Peek() > 0 {
+					box.Draw(func(p *ui.Painter, b ui.Rect) {
+						p.Fill(ui.Rect{X: b.X, Y: b.Y, W: b.W, H: 1}, border, 0)
+					})
+				}
+				box.Children(func() {
+					align := style.Start
+					switch cell.key.align {
+					case parser.AlignCenter:
+						align = style.Center
+					case parser.AlignRight:
+						align = style.End
+					}
+					s := style.TextAlign(align)
+					if header {
+						s = style.Of(s, style.FontWeight(th.StrongWeight))
+					}
+					if cell.key.images {
+						st.images(c, cell)
+						return
+					}
+					st.text(cell, s)
+				})
+			}
+		}
+	})
 }
 
 func tableColspan(st *viewState, row, cell *blockRow) int {
