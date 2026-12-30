@@ -636,6 +636,11 @@ func htmlDefinitionList(n *html.Node) string {
 				}
 			}
 			for child := c.FirstChild; child != nil; child = child.NextSibling {
+				if child.Type == html.ElementNode && (strings.EqualFold(child.Data, "ul") || strings.EqualFold(child.Data, "ol")) {
+					flush()
+					parts = append(parts, strings.TrimRight(htmlList(child, strings.EqualFold(child.Data, "ol")), "\n"))
+					continue
+				}
 				if child.Type == html.ElementNode && (strings.EqualFold(child.Data, "p") || strings.EqualFold(child.Data, "div")) {
 					flush()
 					text := strings.TrimSpace(htmlInline(child))
