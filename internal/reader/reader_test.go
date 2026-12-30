@@ -260,6 +260,43 @@ func TestOpenIgnoresNonMarkdown(t *testing.T) {
 	}
 }
 
+func TestReopenSameFileDifferentCaseKeepsHistory(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	b := filepath.Join(dir, "b.md")
+	if err := os.WriteFile(a, []byte("# Alpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# Beta\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if !tt.HasText("Alpha") {
+		t.Fatalf("alpha missing: %q", tt.Texts())
+	}
+	alt := filepath.Join(dir, "A.md")
+	r.Open(alt, false)
+	tt.Frame()
+	if !tt.HasText("Alpha") {
+		t.Fatalf("case reopen left the document: path=%q texts=%q", r.path.Peek(), tt.Texts())
+	}
+	if !samePath(r.path.Peek(), a) {
+		t.Fatalf("case reopen changed the open file: %q", r.path.Peek())
+	}
+	if r.history.CanBack() {
+		t.Fatalf("case reopen added a history entry: path=%q history=%q", r.path.Peek(), r.history.Current())
+	}
+	r.Open(b, false)
+	tt.Frame()
+	if !tt.HasText("Beta") || !r.history.CanBack() {
+		t.Fatalf("opening another file did not record history: path=%q back=%v", r.path.Peek(), r.history.CanBack())
+	}
+}
+
 func TestBackRestoresScroll(t *testing.T) {
 	dir := t.TempDir()
 	a := filepath.Join(dir, "a.md")

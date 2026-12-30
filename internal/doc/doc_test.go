@@ -102,6 +102,10 @@ func TestHistory(t *testing.T) {
 	if h.CanForward() || h.Current() != "d.md" {
 		t.Fatalf("branch %+v", h)
 	}
+	h.Push("D.md")
+	if h.Current() != "d.md" || h.CanForward() {
+		t.Fatalf("case-only push created a visit: current=%q forward=%v", h.Current(), h.CanForward())
+	}
 }
 
 func TestLoadFile(t *testing.T) {
