@@ -858,6 +858,46 @@ func TestWatchShowsReplacedHTMLImage(t *testing.T) {
 	}
 }
 
+func TestWatchShowsReplacedLocalImageSameStamp(t *testing.T) {
+	dir := t.TempDir()
+	pic := filepath.Join(dir, "pic.png")
+	writePNGColor(t, pic, color.RGBA{20, 80, 160, 255})
+	info, err := os.Stat(pic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(p, []byte("# A\n\n![pic](pic.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 700)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	waitForImages(tt)
+	if n := countBlue(tt.Image()); n < 20 {
+		t.Fatalf("first image did not paint, blue=%d", n)
+	}
+	writePNGColor(t, pic, color.RGBA{200, 20, 20, 255})
+	if err := os.Chtimes(pic, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(pic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
+		t.Fatalf("image rewrite changed the stamp: size %d -> %d", info.Size(), after.Size())
+	}
+	r.checkDisk()
+	tt.Frame()
+	waitForImages(tt)
+	if n := countRed(tt.Image()); n < 20 {
+		t.Fatalf("same stamp image rewrite did not paint, red=%d blue=%d", n, countBlue(tt.Image()))
+	}
+}
+
 func TestWatchReloadsSameSizeSameMtime(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "a.md")
