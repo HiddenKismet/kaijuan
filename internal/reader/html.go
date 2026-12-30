@@ -419,6 +419,10 @@ func htmlTable(n *html.Node) string {
 }
 
 func htmlList(n *html.Node, ordered bool) string {
+	return htmlListAt(n, ordered, 0)
+}
+
+func htmlListAt(n *html.Node, ordered bool, depth int) string {
 	var b strings.Builder
 	i := 1
 	if ordered {
@@ -426,21 +430,43 @@ func htmlList(n *html.Node, ordered bool) string {
 			i = start
 		}
 	}
+	pad := strings.Repeat("  ", depth)
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type != html.ElementNode || c.Data != "li" {
+		if c.Type != html.ElementNode || !strings.EqualFold(c.Data, "li") {
 			continue
 		}
+		b.WriteString(pad)
 		if ordered {
 			b.WriteString(strconv.Itoa(i))
 			b.WriteString(". ")
 		} else {
 			b.WriteString("- ")
 		}
-		b.WriteString(strings.TrimSpace(htmlInline(c)))
+		b.WriteString(htmlListItem(c, depth))
 		b.WriteByte('\n')
 		i++
 	}
 	return b.String()
+}
+
+func htmlListItem(li *html.Node, depth int) string {
+	var b strings.Builder
+	var nested strings.Builder
+	for c := li.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && (strings.EqualFold(c.Data, "ul") || strings.EqualFold(c.Data, "ol")) {
+			nested.WriteString(htmlListAt(c, strings.EqualFold(c.Data, "ol"), depth+1))
+			continue
+		}
+		b.WriteString(htmlInline(c))
+	}
+	text := strings.TrimSpace(b.String())
+	if nested.Len() == 0 {
+		return text
+	}
+	if text == "" {
+		return "\n" + strings.TrimRight(nested.String(), "\n")
+	}
+	return text + "\n" + strings.TrimRight(nested.String(), "\n")
 }
 
 func htmlDefinitionList(n *html.Node) string {
