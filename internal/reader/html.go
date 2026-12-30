@@ -153,9 +153,9 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 					if text == "" {
 						continue
 					}
-					md.WriteString(text)
-					md.WriteString("\n\n")
 					flush()
+					el := mdview.View(text, r.htmlOptions())
+					el.Style(s.Width(s.Fill), s.TextAlign(s.Center))
 				default:
 					walk(c)
 				}
