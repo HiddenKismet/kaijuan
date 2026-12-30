@@ -543,12 +543,31 @@ func htmlDefinitionList(n *html.Node) string {
 		}
 		switch strings.ToLower(c.Data) {
 		case "dt", "dd":
-			text := strings.TrimSpace(htmlInline(c))
-			if text == "" {
-				continue
+			var parts []string
+			var inline strings.Builder
+			flush := func() {
+				text := strings.TrimSpace(inline.String())
+				inline.Reset()
+				if text != "" {
+					parts = append(parts, text)
+				}
 			}
-			b.WriteString(text)
-			b.WriteString("\n\n")
+			for child := c.FirstChild; child != nil; child = child.NextSibling {
+				if child.Type == html.ElementNode && (strings.EqualFold(child.Data, "p") || strings.EqualFold(child.Data, "div")) {
+					flush()
+					text := strings.TrimSpace(htmlInline(child))
+					if text != "" {
+						parts = append(parts, text)
+					}
+					continue
+				}
+				inline.WriteString(htmlInline(child))
+			}
+			flush()
+			for _, text := range parts {
+				b.WriteString(text)
+				b.WriteString("\n\n")
+			}
 		}
 	}
 	return b.String()
