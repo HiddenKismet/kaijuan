@@ -284,8 +284,10 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		}
 		return
 	}
+	same := r.path.Peek() != "" && samePath(path, r.path.Peek())
+	keep := keepScroll || (same && r.anchor.Peek() == "")
 	y := float32(0)
-	if keepScroll {
+	if keep {
 		y = r.scroll.Y()
 	}
 	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) {
@@ -323,7 +325,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	r.gen.Update(func(n int) int { return n + 1 })
 	r.leftOver.Set(false)
 	r.rightOver.Set(false)
-	if keepScroll {
+	if keep {
 		r.restoreScroll(y)
 	} else if r.anchor.Peek() == "" {
 		r.scroll.ScrollTo(0, 0)
