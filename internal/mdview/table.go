@@ -343,13 +343,13 @@ func (st *viewState) tableGrid(c *ui.Context, r *blockRow, padX, padY float32, b
 		return style.Columns(style.Tracks(tracks...))
 	}))
 	board.Children(func() {
-		for _, row := range kidsSignal(r).Get() {
+		ui.For(kidsSignal(r), rowKey, func(row *blockRow) {
 			header := row.key.header
-			for _, cell := range kidsSignal(row).Get() {
+			ui.For(kidsSignal(row), rowKey, func(cell *blockRow) {
 				colspan := tableColspan(st, row, cell)
 				rowspan := tableRowspan(st, row, cell)
 				if colspan == 0 || rowspan == 0 {
-					continue
+					return
 				}
 				role := ui.RoleCell
 				if header {
@@ -372,11 +372,16 @@ func (st *viewState) tableGrid(c *ui.Context, r *blockRow, padX, padY float32, b
 				}))
 				box.Label(cell.plain)
 				box.Material(columnRule{border, cell.number})
-				if row.number.Peek() > 0 {
-					box.Draw(func(p *ui.Painter, b ui.Rect) {
+				box.Draw(func(p *ui.Painter, b ui.Rect) {
+					if header {
+						p.Fill(b, th.TableHeader, 0)
+					} else if row.number.Peek()%2 == 1 && th.TableStripe.IsSet() {
+						p.Fill(b, th.TableStripe, 0)
+					}
+					if row.number.Peek() > 0 {
 						p.Fill(ui.Rect{X: b.X, Y: b.Y, W: b.W, H: 1}, border, 0)
-					})
-				}
+					}
+				})
 				box.Children(func() {
 					align := style.Start
 					switch cell.key.align {
@@ -395,8 +400,8 @@ func (st *viewState) tableGrid(c *ui.Context, r *blockRow, padX, padY float32, b
 					}
 					st.text(cell, s)
 				})
-			}
-		}
+			})
+		})
 	})
 }
 
