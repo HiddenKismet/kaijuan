@@ -45,6 +45,10 @@ type Options struct {
 	// of lists and quotes show them alike, and the text copied keeps
 	// them, the Markdown copied as hard breaks. The source is untouched.
 	PreserveLineBreaks bool
+	// HonorOrderedNumbers paints each ordered item with the number written
+	// on that item. A Markdown file leaves this off, so a later item counts
+	// on from the first number.
+	HonorOrderedNumbers bool
 
 	// OnLink receives the destination of a clicked link. Return true to
 	// handle the click or suppress it. If OnLink is nil or returns false,
@@ -2056,14 +2060,18 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 		}
 		ib := d.Block(k)
 		item := st.setLook(r, st.rowOf(r, k), blockLook{top, 1})
-		if m := (itemMarker{n, ib.Task}); m != item.marker {
+		shown := n
+		if st.o.HonorOrderedNumbers {
+			shown = ib.Number
+		}
+		if m := (itemMarker{shown, ib.Task}); m != item.marker {
 			if item.fixed {
 				item = st.renewRow(r, item)
 				item.look = blockLook{top, 1}
 			}
 			item.marker = m
 			if item.number != nil {
-				item.number.Set(n)
+				item.number.Set(shown)
 				item.task.Set(ib.Task)
 			}
 		}
@@ -2095,6 +2103,14 @@ func (st *viewState) syncList(r *blockRow, j int, base spanStyle) {
 	st.setKids(r, &items)
 	if b.Ordered {
 		last := b.Number + max(0, items.n-1)
+		if st.o.HonorOrderedNumbers {
+			last = b.Number
+			for k := j + 1; k < b.Next; k = d.Block(k).Next {
+				if n := d.Block(k).Number; n > last {
+					last = n
+				}
+			}
+		}
 		l := st.c.ShapeText(itoa(last)+string(b.Marker), style.Of(style.Font(th.Font), style.FontSize(th.FontSize)), 0)
 		r.width.Set(max(th.em(th.ListIndent), l.Width+th.em(0.5)))
 	}

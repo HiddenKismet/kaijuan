@@ -208,6 +208,7 @@ func (r *Reader) htmlOptions() *mdview.Options {
 	o.Anchor = nil
 	o.OnLaidOut = nil
 	o.HTML = func(html string) { r.renderHTML(html) }
+	o.HonorOrderedNumbers = true
 	return o
 }
 
@@ -449,9 +450,30 @@ func htmlList(n *html.Node, ordered bool) string {
 func htmlListAt(n *html.Node, ordered bool, depth int) string {
 	var b strings.Builder
 	i := 1
+	step := 1
 	if ordered {
+		reversed := false
+		for _, a := range n.Attr {
+			if strings.EqualFold(a.Key, "reversed") {
+				reversed = true
+				break
+			}
+		}
+		if reversed {
+			step = -1
+		}
 		if start, err := strconv.Atoi(strings.TrimSpace(attrOf(n, "start"))); err == nil && start >= 1 {
 			i = start
+		} else if reversed {
+			i = 0
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type == html.ElementNode && strings.EqualFold(c.Data, "li") {
+					i++
+				}
+			}
+			if i < 1 {
+				i = 1
+			}
 		}
 	}
 	pad := strings.Repeat("  ", depth)
@@ -471,7 +493,7 @@ func htmlListAt(n *html.Node, ordered bool, depth int) string {
 		}
 		b.WriteString(htmlListItem(c, depth))
 		b.WriteByte('\n')
-		i++
+		i += step
 	}
 	return b.String()
 }
