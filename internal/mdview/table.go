@@ -103,17 +103,25 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 				cr.number, cr.plain = ui.NewSignal(0), ui.NewSignal("")
 			}
 			cr.number.Set(cells.n)
-			built := st.syncPara(cr, cell, s)
 			cb := d.Block(cell)
-			cw, ok := ts.cells[cr]
-			if !ok || built && (cw.rev != cb.Revision() || cw.end != cb.End || cb.Healed() || !cr.para.fading) {
-				// As wide as what the cell shows: its spans, code in its
-				// own font, and its objects.
-				cw = cellWidth{cb.Revision(), cb.End, st.measure(&cr.para, s)}
+			var cw cellWidth
+			if cr.key.images {
+				st.syncImages(cr, cell)
+				cw = cellWidth{cb.Revision(), cb.End, st.imageWidth(cr)}
 				ts.cells[cr] = cw
+			} else {
+				built := st.syncPara(cr, cell, s)
+				var ok bool
+				cw, ok = ts.cells[cr]
+				if !ok || built && (cw.rev != cb.Revision() || cw.end != cb.End || cb.Healed() || !cr.para.fading) {
+					// As wide as what the cell shows: its spans, code in its
+					// own font, and its objects.
+					cw = cellWidth{cb.Revision(), cb.End, st.measure(&cr.para, s)}
+					ts.cells[cr] = cw
+				}
 			}
-			k := cells.n
-			widths[k] = max(widths[k], min(cw.width, maxW)+2*padX+1)
+			col := cells.n
+			widths[col] = max(widths[col], min(cw.width, maxW)+2*padX+1)
 			cells.add(cr)
 		}
 		if keep != 0 {
@@ -147,6 +155,21 @@ func (st *viewState) syncTable(r *blockRow, j int, base spanStyle) {
 	if !slices.Equal(widths, ts.widths.Peek()) {
 		ts.widths.Set(slices.Clone(widths))
 	}
+}
+
+func (st *viewState) imageWidth(r *blockRow) float32 {
+	need := float32(0)
+	if r.imgs == nil {
+		return need
+	}
+	for _, ref := range r.imgs.Peek() {
+		if src := st.peekImage(ref.dest); src != nil {
+			if w, _ := imageSize(src); w > need {
+				need = w
+			}
+		}
+	}
+	return need
 }
 
 // measure returns the width of paragraph p in base style s, on one line.
@@ -183,7 +206,7 @@ func (r columnRule) PaintMaterial(p *ui.Painter, b ui.Rect, _ [4]float32) {
 
 // table makes a table: rows of cells as wide as their columns, scrolling
 // sideways when wider than the view.
-func (st *viewState) table(r *blockRow) {
+func (st *viewState) table(c *ui.Context, r *blockRow) {
 	th := &st.th
 	ts := r.tab
 	padX, padY := th.em(th.TableCellPadding[0]), th.em(th.TableCellPadding[1])
@@ -237,6 +260,10 @@ func (st *viewState) table(r *blockRow) {
 							s := style.TextAlign(align)
 							if header {
 								s = style.Of(s, style.FontWeight(th.StrongWeight))
+							}
+							if cell.key.images {
+								st.images(c, cell)
+								return
 							}
 							st.text(cell, s)
 						})

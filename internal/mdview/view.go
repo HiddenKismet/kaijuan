@@ -770,6 +770,7 @@ func (st *viewState) keyOf(i int) blockKey {
 			k.marker = b.Marker
 		}
 	case parser.TableCell:
+		k.images = imagesOnly(st.doc.Inlines(i))
 		// Its column is its place after its row.
 		if a, c := st.doc.Block(st.doc.Block(b.Parent).Parent).Align, i-b.Parent-1; c < len(a) {
 			k.align = a[c]
@@ -1781,7 +1782,7 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 	case parser.List:
 		st.list(c, r)
 	case parser.Table:
-		st.table(r)
+		st.table(c, r)
 	}
 }
 
