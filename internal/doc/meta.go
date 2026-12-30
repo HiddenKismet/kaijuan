@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -27,13 +26,6 @@ func ReadMeta(path string) FileMeta {
 	meta.Size = info.Size()
 	meta.Created = createdTime(info)
 	return meta
-}
-
-func createdTime(info os.FileInfo) time.Time {
-	if st, ok := info.Sys().(*syscall.Win32FileAttributeData); ok {
-		return time.Unix(0, st.CreationTime.Nanoseconds())
-	}
-	return info.ModTime()
 }
 
 func FormatTime(t time.Time) string {
