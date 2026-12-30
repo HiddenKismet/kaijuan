@@ -377,6 +377,13 @@ func (st *viewState) scrollDetailsBlock(i, left int) {
 	if owner < 0 {
 		return
 	}
+	for st.detIn[owner] {
+		next := st.detailsBlockOf(owner)
+		if next < 0 {
+			return
+		}
+		owner = next
+	}
 	row := st.rowOfBlock(st.root, owner)
 	if row == nil {
 		row = st.rowOfBlock(st.footnotes, owner)
