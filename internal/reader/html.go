@@ -499,16 +499,33 @@ func htmlListAt(n *html.Node, ordered bool, depth int) string {
 }
 
 func htmlListItem(li *html.Node, depth int) string {
-	var b strings.Builder
+	var parts []string
+	var inline strings.Builder
 	var nested strings.Builder
+	flush := func() {
+		text := strings.TrimSpace(inline.String())
+		inline.Reset()
+		if text != "" {
+			parts = append(parts, text)
+		}
+	}
 	for c := li.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode && (strings.EqualFold(c.Data, "ul") || strings.EqualFold(c.Data, "ol")) {
 			nested.WriteString(htmlListAt(c, strings.EqualFold(c.Data, "ol"), depth+1))
 			continue
 		}
-		b.WriteString(htmlInline(c))
+		if c.Type == html.ElementNode && (strings.EqualFold(c.Data, "p") || strings.EqualFold(c.Data, "div")) {
+			flush()
+			text := strings.TrimSpace(htmlInline(c))
+			if text != "" {
+				parts = append(parts, text)
+			}
+			continue
+		}
+		inline.WriteString(htmlInline(c))
 	}
-	text := strings.TrimSpace(b.String())
+	flush()
+	text := strings.Join(parts, "\n\n"+strings.Repeat("  ", depth+1))
 	if nested.Len() == 0 {
 		return text
 	}
