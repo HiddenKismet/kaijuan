@@ -94,6 +94,9 @@ func TestRejectUNCAndRetryFailure(t *testing.T) {
 	if _, err := l.Load(`\\?\C:\a.png`, ""); err == nil {
 		t.Fatal("expected device path reject")
 	}
+	if _, err := l.Load("file://host/share/x.png", ""); err == nil {
+		t.Fatal("expected file URL host reject")
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "late.png")
 	if _, err := l.Load("late.png", dir); err == nil {
