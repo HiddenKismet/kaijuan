@@ -416,6 +416,11 @@ func htmlTable(n *html.Node) string {
 func htmlList(n *html.Node, ordered bool) string {
 	var b strings.Builder
 	i := 1
+	if ordered {
+		if start, err := strconv.Atoi(strings.TrimSpace(attrOf(n, "start"))); err == nil && start >= 1 {
+			i = start
+		}
+	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type != html.ElementNode || c.Data != "li" {
 			continue
