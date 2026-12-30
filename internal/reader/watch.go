@@ -27,11 +27,15 @@ func (r *Reader) checkDisk() {
 	}
 	info, err := os.Stat(path)
 	if err != nil {
+		r.errText.Set("无法读取文件：" + err.Error())
 		return
 	}
 	mod := info.ModTime()
 	size := info.Size()
 	if mod.Equal(r.modTime) && size == r.modSize {
+		if r.errText.Peek() != "" {
+			r.errText.Set("")
+		}
 		return
 	}
 	r.modTime, r.modSize = mod, size
