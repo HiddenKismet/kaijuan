@@ -77,6 +77,7 @@ type Reader struct {
 	headKids  map[int]bool
 	viewW     *ui.Signal[float32]
 
+	diskErr    bool
 	modTime    time.Time
 	modSize    int64
 	fileID     os.FileInfo
@@ -205,7 +206,7 @@ func (r *Reader) Attach(win *mygo.Window, post func(func())) {
 
 func (r *Reader) showWelcome() {
 	r.path.Set("")
-	r.errText.Set("")
+	r.clearErr()
 	r.dir = ""
 	r.setRoot("")
 	r.expanded = map[string]bool{}
@@ -270,7 +271,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		return
 	}
 	if !isMarkdown(path) {
-		r.errText.Set("只能打开 Markdown 文件")
+		r.setErr("只能打开 Markdown 文件")
 		if r.path.Peek() == "" && r.source.Peek() == "" {
 			r.setSource("# 无法打开文件\n\n只能打开 Markdown 文件。\n")
 		}
@@ -278,7 +279,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	}
 	d, err := doc.Load(path)
 	if err != nil {
-		r.errText.Set("无法读取文件：" + err.Error())
+		r.setErr("无法读取文件：" + err.Error())
 		if r.path.Peek() == "" && r.source.Peek() == "" {
 			r.setSource("# 无法打开文件\n\n" + err.Error() + "\n")
 		}
@@ -294,7 +295,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		r.history.SetScroll(r.scroll.Y())
 	}
 	r.path.Set(d.Path)
-	r.errText.Set("")
+	r.clearErr()
 	r.dir = filepath.Dir(d.Path)
 	if r.rootDir == "" || !insideRoot(r.rootDir, d.Path) {
 		r.setRoot(r.dir)
@@ -344,10 +345,10 @@ func (r *Reader) restoreScroll(y float32) {
 func (r *Reader) OpenFolder(dir string) {
 	dir = cleanPath(dir)
 	if dir == "" || !isDir(dir) {
-		r.errText.Set("无法打开文件夹")
+		r.setErr("无法打开文件夹")
 		return
 	}
-	r.errText.Set("")
+	r.clearErr()
 	r.setRoot(dir)
 	r.expanded = map[string]bool{}
 	r.rebuildFiles()
@@ -375,12 +376,12 @@ func (r *Reader) Reload(keepScroll bool) {
 		p = r.path.Peek()
 		d, err = doc.Load(p)
 		if err != nil {
-			r.errText.Set("无法读取文件：" + err.Error())
+			r.setDiskErr(err)
 			return
 		}
 	}
 	y := r.scroll.Y()
-	r.errText.Set("")
+	r.clearErr()
 	r.setSource(d.Source)
 	if r.rootDir == "" && d.Path != "" {
 		r.setRoot(filepath.Dir(d.Path))
@@ -607,6 +608,21 @@ func (r *Reader) Follow(href string) bool {
 	default:
 		return true
 	}
+}
+
+func (r *Reader) setErr(msg string) {
+	r.diskErr = false
+	r.errText.Set(msg)
+}
+
+func (r *Reader) clearErr() {
+	r.diskErr = false
+	r.errText.Set("")
+}
+
+func (r *Reader) setDiskErr(err error) {
+	r.diskErr = true
+	r.errText.Set("无法读取文件：" + err.Error())
 }
 
 func (r *Reader) imageDir() string {

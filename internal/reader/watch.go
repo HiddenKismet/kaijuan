@@ -51,7 +51,7 @@ func (r *Reader) checkDisk() {
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		r.errText.Set("无法读取文件：" + err.Error())
+		r.setDiskErr(err)
 		return
 	}
 	mod := info.ModTime()
@@ -59,7 +59,7 @@ func (r *Reader) checkDisk() {
 	if mod.Equal(r.modTime) && size == r.modSize {
 		d, err := doc.Load(path)
 		if err != nil {
-			r.errText.Set("无法读取文件：" + err.Error())
+			r.setDiskErr(err)
 			return
 		}
 		if d.Source != r.source.Peek() {
@@ -72,8 +72,8 @@ func (r *Reader) checkDisk() {
 			r.gen.Update(func(n int) int { return n + 1 })
 			r.restoreScroll(y)
 		}
-		if r.errText.Peek() != "" {
-			r.errText.Set("")
+		if r.diskErr {
+			r.clearErr()
 		}
 		return
 	}
@@ -269,7 +269,7 @@ func (r *Reader) followOpenFile(next string) {
 		r.recent.Set(replaceRecent(r.recent.Peek(), old, next))
 		r.save()
 	}
-	r.errText.Set("")
+	r.clearErr()
 	r.retitle()
 	if r.refresh != nil {
 		r.refresh()
