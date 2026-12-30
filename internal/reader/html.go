@@ -437,6 +437,9 @@ func htmlListAt(n *html.Node, ordered bool, depth int) string {
 		}
 		b.WriteString(pad)
 		if ordered {
+			if value, err := strconv.Atoi(strings.TrimSpace(attrOf(c, "value"))); err == nil && value >= 1 {
+				i = value
+			}
 			b.WriteString(strconv.Itoa(i))
 			b.WriteString(". ")
 		} else {
