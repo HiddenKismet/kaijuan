@@ -60,7 +60,7 @@ The check can still fail. A scratch edit that classified `javascript:` as `KindE
 | `internal/reader/reader.go` `Follow` | Opens `KindLocalDoc` |
 | `README.md` Limits | States the refusal promise |
 
-Sync commit: `3883d1b8dc6d23533c469e3a3150937077713626`.
+Sync commit: `ca041f13daa56974835c55656d5f1324a4366f3f`.
 
 If `link.go`, `Follow`, or the README link rules changed after that commit, rerun the check and read the diff before trusting the old result. Move the sync commit forward only after the check still describes the code at the new commit.
 
