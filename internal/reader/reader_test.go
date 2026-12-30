@@ -690,6 +690,61 @@ func TestFilesPaneHintAndTree(t *testing.T) {
 	}
 }
 
+func TestWatchAddsNewMarkdownToSidebar(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(p, []byte("# A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasExactText("a.md") {
+		t.Fatalf("sidebar missing a.md: %q", tt.Texts())
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b.md"), []byte("# B\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasExactText("b.md") {
+		t.Fatalf("sidebar missed the new file: %q", tt.Texts())
+	}
+	if err := os.Remove(filepath.Join(dir, "b.md")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+	if tt.HasExactText("b.md") {
+		t.Fatalf("sidebar kept the deleted file: %q", tt.Texts())
+	}
+}
+
+func TestWatchAddsNewMarkdownWhileFolderWelcome(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "readme.md"), []byte("# Readme\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Persist: false})
+	t.Cleanup(r.Close)
+	r.OpenFolder(dir)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if err := os.WriteFile(filepath.Join(dir, "later.md"), []byte("# Later\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasExactText("later.md") {
+		t.Fatalf("welcome sidebar missed the new file: %q", tt.Texts())
+	}
+}
+
 func TestOpenFolderKeepsWelcome(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "readme.md"), []byte("# Readme\n"), 0o644); err != nil {
