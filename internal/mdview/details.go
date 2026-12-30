@@ -2,6 +2,7 @@ package mdview
 
 import (
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
@@ -291,6 +292,12 @@ func (st *viewState) details(c *ui.Context, r *blockRow) {
 		raw = src[b.Start:st.doc.Block(end).End]
 	}
 	sum, body := detailsSummary(raw)
+	r.innerAt = -1
+	if body != "" {
+		if i := strings.Index(raw, body); i >= 0 {
+			r.innerAt = b.Start + i
+		}
+	}
 	if r.number == nil {
 		r.number = ui.NewSignal(0)
 		if detailsOpenAttr(src[b.Start:]) {
@@ -298,6 +305,9 @@ func (st *viewState) details(c *ui.Context, r *blockRow) {
 		}
 	}
 	open := func() bool { return r.number.Get() == 1 }
+	if r.number.Peek() != 1 {
+		r.inner = nil
+	}
 	ui.Column().Style(style.Width(style.Fill), style.Padding(4, 0), style.Gap(6)).Children(func() {
 		ui.Box().Style(style.Width(style.Fill), style.Cursor(style.CursorPointer), style.Padding(2, 0)).
 			OnClick(func() {
@@ -326,10 +336,15 @@ func (st *viewState) details(c *ui.Context, r *blockRow) {
 			if !strings.HasSuffix(inner, "\n") {
 				inner += "\n"
 			}
-			View(inner, &Options{
+			anchor := st.o.OnAnchor
+			if anchor == nil {
+				anchor = st.scrollToAnchor
+			}
+			r.inner = View(inner, &Options{
 				Theme:          &st.th,
 				Extensions:     st.o.Extensions,
 				OnLink:         st.o.OnLink,
+				OnAnchor:       anchor,
 				LoadImage:      st.o.LoadImage,
 				Math:           st.o.Math,
 				InlineMath:     st.o.InlineMath,
@@ -341,4 +356,61 @@ func (st *viewState) details(c *ui.Context, r *blockRow) {
 		})
 	})
 	_ = c
+}
+
+func (st *viewState) detailsBlockOf(i int) int {
+	st.ensureDetails()
+	if !st.detIn[i] {
+		return -1
+	}
+	best := -1
+	for start, end := range st.detAt {
+		if i > start && i <= end && (best < 0 || start > best) {
+			best = start
+		}
+	}
+	return best
+}
+
+func (st *viewState) scrollDetailsBlock(i, left int) {
+	owner := st.detailsBlockOf(i)
+	if owner < 0 {
+		return
+	}
+	row := st.rowOfBlock(st.root, owner)
+	if row == nil {
+		row = st.rowOfBlock(st.footnotes, owner)
+	}
+	if row == nil || row.number == nil {
+		return
+	}
+	if row.number.Peek() != 1 {
+		row.number.Set(1)
+	}
+	if row.inner == nil || row.inner.st == nil || row.innerAt < 0 {
+		if left <= 0 {
+			if row.el.Valid() {
+				row.el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
+			}
+			return
+		}
+		st.c.After(16*time.Millisecond, func() { st.scrollDetailsBlock(i, left-1) })
+		return
+	}
+	j := row.inner.st.blockAt(st.doc.Block(i).Start - row.innerAt)
+	if j < 0 {
+		return
+	}
+	row.inner.st.scrollToBlock(j)
+}
+
+func (st *viewState) blockAt(at int) int {
+	best := -1
+	for i := 1; i < st.doc.Len(); i++ {
+		b := st.doc.Block(i)
+		if at >= b.Start && at < b.End && (best < 0 || b.Start >= st.doc.Block(best).Start) {
+			best = i
+		}
+	}
+	return best
 }
