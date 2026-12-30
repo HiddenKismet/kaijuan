@@ -46,6 +46,15 @@ func (h *History) ReplacePath(old, next string) {
 	}
 }
 
+func (h *History) MapPaths(fn func(string) string) {
+	if fn == nil {
+		return
+	}
+	for i := range h.items {
+		h.items[i].path = fn(h.items[i].path)
+	}
+}
+
 func (h *History) Push(path string) {
 	if path == "" {
 		return

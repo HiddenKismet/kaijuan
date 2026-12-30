@@ -47,6 +47,44 @@ func TestRenameOpenFolderFollowsNewName(t *testing.T) {
 	}
 }
 
+func TestRenameOpenFolderKeepsBackToTheOtherFile(t *testing.T) {
+	dir := t.TempDir()
+	docs := filepath.Join(dir, "docs")
+	if err := os.Mkdir(docs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := filepath.Join(docs, "a.md")
+	b := filepath.Join(docs, "b.md")
+	if err := os.WriteFile(a, []byte("Alpha folder\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("Beta folder\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.Open(b, false)
+	tt.Frame()
+	notes := filepath.Join(dir, "notes")
+	if err := os.Rename(docs, notes); err != nil {
+		t.Fatal(err)
+	}
+	r.checkDisk()
+	tt.Frame()
+	r.Back()
+	tt.Frame()
+	want := filepath.Join(notes, "a.md")
+	if !samePath(r.path.Peek(), want) {
+		t.Fatalf("back after the folder rename opened %q, err=%q texts=%q", r.path.Peek(), r.errText.Peek(), tt.Texts())
+	}
+	if r.errText.Peek() != "" || !tt.HasText("Alpha folder") {
+		t.Fatalf("back after the folder rename did not show the earlier file: err=%q texts=%q", r.errText.Peek(), tt.Texts())
+	}
+}
+
 func TestMoveOpenFileIntoSubfolderFollows(t *testing.T) {
 	dir := t.TempDir()
 	a := filepath.Join(dir, "a.md")
@@ -74,8 +112,8 @@ func TestMoveOpenFileIntoSubfolderFollows(t *testing.T) {
 	if r.errText.Peek() != "" {
 		t.Fatalf("move left an error: %q", r.errText.Peek())
 	}
-	if !tt.HasText("Hello move") || !tt.HasText("a.md") {
-		t.Fatalf("moved file not shown: %q", tt.Texts())
+	if !tt.HasText("Hello move") || !tt.HasExactText("a.md") || !tt.HasText("sub") {
+		t.Fatalf("moved file not shown in the tree: %q", tt.Texts())
 	}
 }
 
