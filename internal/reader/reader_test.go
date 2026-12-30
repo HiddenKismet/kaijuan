@@ -260,6 +260,68 @@ func TestOpenIgnoresNonMarkdown(t *testing.T) {
 	}
 }
 
+func TestBackRestoresScroll(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	b := filepath.Join(dir, "b.md")
+	var body strings.Builder
+	body.WriteString("# A\n\n")
+	for i := 0; i < 40; i++ {
+		body.WriteString("段落内容，用来撑开滚动。\n\n")
+	}
+	if err := os.WriteFile(a, []byte(body.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var other strings.Builder
+	other.WriteString("# B\n\n")
+	for i := 0; i < 40; i++ {
+		other.WriteString("另一页的段落，用来撑开滚动。\n\n")
+	}
+	if err := os.WriteFile(b, []byte(other.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.scroll.ScrollTo(0, 400)
+	tt.Frame()
+	ya := r.scroll.Y()
+	if ya < 100 {
+		t.Fatalf("a did not scroll: %v", ya)
+	}
+	r.Open(b, false)
+	tt.Frame()
+	if r.scroll.Y() > 2 {
+		t.Fatalf("new document kept scroll: %v", r.scroll.Y())
+	}
+	r.scroll.ScrollTo(0, 240)
+	tt.Frame()
+	yb := r.scroll.Y()
+	if yb < 100 {
+		t.Fatalf("b did not scroll: %v", yb)
+	}
+	r.Back()
+	tt.Frame()
+	tt.Frame()
+	if !samePath(r.path.Peek(), a) {
+		t.Fatalf("back path %q", r.path.Peek())
+	}
+	if r.scroll.Y() < ya-2 {
+		t.Fatalf("back lost scroll %v -> %v", ya, r.scroll.Y())
+	}
+	r.Forward()
+	tt.Frame()
+	tt.Frame()
+	if !samePath(r.path.Peek(), b) {
+		t.Fatalf("forward path %q", r.path.Peek())
+	}
+	if r.scroll.Y() < yb-2 {
+		t.Fatalf("forward lost scroll %v -> %v", yb, r.scroll.Y())
+	}
+}
+
 func TestSettingsStayOutOfUserDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("MDREADER_CONFIG", dir)
