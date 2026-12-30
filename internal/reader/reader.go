@@ -378,6 +378,20 @@ func (r *Reader) AssociateMarkdown() {
 	_ = RegisterExplorer()
 }
 
+func (r *Reader) dropMissingRecent() {
+	next := ExistingRecent(r.recent.Peek())
+	if slices.Equal(next, r.recent.Peek()) {
+		return
+	}
+	r.recent.Set(next)
+	if r.persist {
+		r.save()
+	}
+	if r.refresh != nil {
+		r.refresh()
+	}
+}
+
 func (r *Reader) ClearRecent() {
 	if len(r.recent.Peek()) == 0 {
 		return

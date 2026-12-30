@@ -22,6 +22,7 @@ func (r *Reader) armWatch() {
 
 func (r *Reader) checkDisk() {
 	r.rebuildFiles()
+	r.dropMissingRecent()
 	path := r.path.Peek()
 	if path == "" {
 		return
