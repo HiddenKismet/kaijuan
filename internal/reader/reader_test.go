@@ -360,6 +360,194 @@ func TestKeyboardScrollAndFind(t *testing.T) {
 	}
 }
 
+func TestFindLabelClampsAfterReload(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "find.md")
+	if err := os.WriteFile(p, []byte("alpha alpha\n\nalpha\n\nalpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.OpenFind()
+	tt.Frame()
+	tt.Type("alpha")
+	tt.Frame()
+	tt.Advance(0)
+	tt.Frame()
+	if n := r.found.Count(); n != 4 {
+		t.Fatalf("match count %d, want 4; texts=%q", n, tt.Texts())
+	}
+	r.match.Set(3)
+	tt.Frame()
+	if !tt.HasExactText("4/4") {
+		t.Fatalf("find label before reload: %q", tt.Texts())
+	}
+	if err := os.WriteFile(p, []byte("alpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.checkDisk()
+	for i := 0; i < 8; i++ {
+		tt.Frame()
+		tt.Advance(0)
+	}
+	if n := r.found.Count(); n != 1 {
+		t.Fatalf("match count after reload %d, want 1; texts=%q", n, tt.Texts())
+	}
+	if !tt.HasExactText("1/1") {
+		t.Fatalf("find label after count drop: %q", tt.Texts())
+	}
+}
+
+func TestFindCountClearsWhenReloadRemovesMatches(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "find.md")
+	if err := os.WriteFile(p, []byte("alpha alpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.OpenFind()
+	tt.Frame()
+	tt.Type("alpha")
+	tt.Frame()
+	tt.Advance(0)
+	tt.Frame()
+	if !tt.HasExactText("1/2") {
+		t.Fatalf("find label before reload: %q", tt.Texts())
+	}
+	if err := os.WriteFile(p, []byte("none\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.checkDisk()
+	for i := 0; i < 8; i++ {
+		tt.Frame()
+		tt.Advance(0)
+	}
+	if !tt.HasExactText("none") {
+		t.Fatalf("reloaded text missing: %q", tt.Texts())
+	}
+	if r.found.Count() != 0 || !tt.HasExactText("0/0") {
+		t.Fatalf("find stayed on the old matches: count=%d texts=%q", r.found.Count(), tt.Texts())
+	}
+}
+
+func TestFindCountClearsWhenOpeningAnotherFile(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	b := filepath.Join(dir, "b.md")
+	if err := os.WriteFile(a, []byte("alpha alpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("none\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.OpenFind()
+	tt.Frame()
+	tt.Type("alpha")
+	tt.Frame()
+	tt.Advance(0)
+	tt.Frame()
+	if !tt.HasExactText("1/2") {
+		t.Fatalf("find label before open: %q", tt.Texts())
+	}
+	r.Open(b, false)
+	for i := 0; i < 8; i++ {
+		tt.Frame()
+		tt.Advance(0)
+	}
+	if !tt.HasExactText("none") {
+		t.Fatalf("opened text missing: %q", tt.Texts())
+	}
+	if r.found.Count() != 0 || !tt.HasExactText("0/0") {
+		t.Fatalf("find stayed on the previous file: count=%d texts=%q", r.found.Count(), tt.Texts())
+	}
+}
+
+func TestFindCountClearsWhenReloadChangesLineHeight(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "find.md")
+	if err := os.WriteFile(p, []byte("alpha alpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.OpenFind()
+	tt.Frame()
+	tt.Type("alpha")
+	tt.Frame()
+	tt.Advance(0)
+	tt.Frame()
+	if !tt.HasExactText("1/2") {
+		t.Fatalf("find label before reload: %q", tt.Texts())
+	}
+	if err := os.WriteFile(p, []byte("汉字\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.checkDisk()
+	for i := 0; i < 8; i++ {
+		tt.Frame()
+		tt.Advance(0)
+	}
+	if !tt.HasExactText("汉字") {
+		t.Fatalf("reloaded text missing: %q", tt.Texts())
+	}
+	if r.opts == nil || r.opts.Theme == nil || r.opts.Theme.LineHeight != 1.7 {
+		t.Fatalf("cjk line height: %+v", r.opts)
+	}
+	if r.found.Count() != 0 || !tt.HasExactText("0/0") {
+		t.Fatalf("find stayed on the old matches: count=%d texts=%q", r.found.Count(), tt.Texts())
+	}
+}
+
+func TestOpenLoadsImageFromTheNewFolder(t *testing.T) {
+	root := t.TempDir()
+	aDir := filepath.Join(root, "a")
+	bDir := filepath.Join(root, "b")
+	if err := os.Mkdir(aDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(bDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writePNG(t, filepath.Join(bDir, "pic.png"), 40, 20)
+	a := filepath.Join(aDir, "a.md")
+	b := filepath.Join(bDir, "b.md")
+	if err := os.WriteFile(a, []byte("# A\n\nno image\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# B\n\n![pic](pic.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 700)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.Open(b, false)
+	waitForImages(tt)
+	if n := countBlue(tt.Image()); n < 20 {
+		t.Fatalf("image from the new folder did not paint, blue=%d texts=%q", n, tt.Texts())
+	}
+}
+
 func TestReloadAndThemeKeepScroll(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "long.md")
