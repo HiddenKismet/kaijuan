@@ -1243,7 +1243,7 @@ func imageOnlyCount(in []parser.Inline, from, to int) (int, bool) {
 			if strings.TrimSpace(in[k].Text) != "" {
 				return 0, false
 			}
-		case parser.Link:
+		case parser.Link, parser.Emphasis, parser.Strong, parser.Strikethrough:
 			c, ok := imageOnlyCount(in, k+1, in[k].Next)
 			if !ok {
 				return 0, false
