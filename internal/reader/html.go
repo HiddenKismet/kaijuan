@@ -139,6 +139,27 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			md.WriteString(htmlList(n, n.Data == "ol"))
 			md.WriteString("\n")
 			flush()
+		case "figure":
+			flush()
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type != html.ElementNode {
+					continue
+				}
+				switch strings.ToLower(c.Data) {
+				case "img":
+					r.showHTMLImage(attrOf(c, "src"), attrOf(c, "alt"), attrOf(c, "width"), false, "")
+				case "figcaption":
+					text := strings.TrimSpace(htmlInline(c))
+					if text == "" {
+						continue
+					}
+					md.WriteString(text)
+					md.WriteString("\n\n")
+					flush()
+				default:
+					walk(c)
+				}
+			}
 		case "dl":
 			flush()
 			md.WriteString(htmlDefinitionList(n))
