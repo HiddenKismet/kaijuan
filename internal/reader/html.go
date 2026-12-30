@@ -131,13 +131,14 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			flush()
 		case "table":
 			flush()
-			src, spans := htmlTable(n)
+			src, spans, rowspans := htmlTable(n)
 			src = strings.TrimSpace(src)
 			if src == "" {
 				return
 			}
 			o := r.htmlOptions()
 			o.TableColspans = spans
+			o.TableRowspans = rowspans
 			el := mdview.View(src, o)
 			el.Style(s.Width(s.Fill))
 			if center {
@@ -398,10 +399,10 @@ func htmlText(n *html.Node) string {
 	return b.String()
 }
 
-func htmlTable(n *html.Node) (string, [][]int) {
+func htmlTable(n *html.Node) (string, [][]int, [][]int) {
 	type htmlCell struct {
-		text string
-		span int
+		text             string
+		colspan, rowspan int
 	}
 	var rows [][]htmlCell
 	var walk func(*html.Node)
@@ -410,13 +411,17 @@ func htmlTable(n *html.Node) (string, [][]int) {
 			var cells []htmlCell
 			for c := cur.FirstChild; c != nil; c = c.NextSibling {
 				if c.Type == html.ElementNode && (c.Data == "td" || c.Data == "th") {
-					span := 1
+					colspan, rowspan := 1, 1
 					if n, err := strconv.Atoi(strings.TrimSpace(attrOf(c, "colspan"))); err == nil && n > 1 {
-						span = n
+						colspan = n
+					}
+					if n, err := strconv.Atoi(strings.TrimSpace(attrOf(c, "rowspan"))); err == nil && n > 1 {
+						rowspan = n
 					}
 					cells = append(cells, htmlCell{
-						text: strings.TrimSpace(strings.ReplaceAll(htmlInlineFlat(c), "|", "\\|")),
-						span: span,
+						text:    strings.TrimSpace(strings.ReplaceAll(htmlInlineFlat(c), "|", "\\|")),
+						colspan: colspan,
+						rowspan: rowspan,
 					})
 				}
 			}
@@ -431,58 +436,75 @@ func htmlTable(n *html.Node) (string, [][]int) {
 	}
 	walk(n)
 	if len(rows) == 0 {
-		return htmlText(n), nil
+		return htmlText(n), nil, nil
 	}
+	type slot struct {
+		text             string
+		colspan, rowspan int
+	}
+	grid := make([][]slot, len(rows))
 	cols := 0
-	for _, row := range rows {
-		width := 0
-		for _, cell := range row {
-			width += cell.span
-		}
-		if width > cols {
-			cols = width
-		}
-	}
-	spans := make([][]int, len(rows))
-	var b strings.Builder
-	writeRow := func(i int, row []htmlCell) {
-		spans[i] = make([]int, cols)
-		b.WriteByte('|')
+	for r, row := range rows {
 		col := 0
 		for _, cell := range row {
-			if col >= cols {
-				break
+			for col < len(grid[r]) && grid[r][col].colspan != 0 {
+				col++
 			}
-			span := cell.span
-			if col+span > cols {
-				span = cols - col
+			need := col + cell.colspan
+			if need > cols {
+				cols = need
 			}
-			spans[i][col] = span
-			b.WriteByte(' ')
-			b.WriteString(cell.text)
-			b.WriteString(" |")
-			for n := 1; n < span; n++ {
+			for rr := r; rr < len(grid) && rr < r+cell.rowspan; rr++ {
+				for len(grid[rr]) < need {
+					grid[rr] = append(grid[rr], slot{})
+				}
+				for c := col; c < need; c++ {
+					grid[rr][c].colspan = -1
+				}
+			}
+			grid[r][col] = slot{text: cell.text, colspan: cell.colspan, rowspan: cell.rowspan}
+			col += cell.colspan
+		}
+	}
+	spans := make([][]int, len(grid))
+	rowspans := make([][]int, len(grid))
+	var b strings.Builder
+	writeRow := func(i int) {
+		for len(grid[i]) < cols {
+			grid[i] = append(grid[i], slot{})
+		}
+		spans[i] = make([]int, cols)
+		rowspans[i] = make([]int, cols)
+		b.WriteByte('|')
+		for c := 0; c < cols; c++ {
+			cell := grid[i][c]
+			switch {
+			case cell.colspan > 0:
+				spans[i][c] = cell.colspan
+				rowspans[i][c] = cell.rowspan
+				b.WriteByte(' ')
+				b.WriteString(cell.text)
+				b.WriteString(" |")
+			case cell.colspan < 0:
+				b.WriteString("  |")
+			default:
+				spans[i][c] = 1
+				rowspans[i][c] = 1
 				b.WriteString("  |")
 			}
-			col += span
-		}
-		for col < cols {
-			spans[i][col] = 1
-			b.WriteString("  |")
-			col++
 		}
 		b.WriteByte('\n')
 	}
-	writeRow(0, rows[0])
+	writeRow(0)
 	b.WriteByte('|')
 	for i := 0; i < cols; i++ {
 		b.WriteString(" --- |")
 	}
 	b.WriteByte('\n')
-	for i, row := range rows[1:] {
-		writeRow(i+1, row)
+	for i := 1; i < len(grid); i++ {
+		writeRow(i)
 	}
-	return b.String(), spans
+	return b.String(), spans, rowspans
 }
 
 func htmlList(n *html.Node, ordered bool) string {
