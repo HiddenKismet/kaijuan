@@ -220,6 +220,46 @@ func TestDropIgnoresNonMarkdown(t *testing.T) {
 	}
 }
 
+func TestOpenIgnoresNonMarkdown(t *testing.T) {
+	dir := t.TempDir()
+	open := filepath.Join(dir, "open.md")
+	if err := os.WriteFile(open, []byte("# Opened\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	png := filepath.Join(dir, "pic.png")
+	writePNG(t, png, 8, 8)
+	txt := filepath.Join(dir, "note.txt")
+	if err := os.WriteFile(txt, []byte("plain text\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: open, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 800, 600)
+	t.Cleanup(tt.Close)
+	before := r.path.Peek()
+	src := r.source.Peek()
+	r.Open(png, false)
+	tt.Frame()
+	if r.path.Peek() != before || r.source.Peek() != src || !tt.HasText("Opened") {
+		t.Fatalf("png open replaced the document: path=%q source=%q texts=%q", r.path.Peek(), r.source.Peek(), tt.Texts())
+	}
+	if r.errText.Peek() == "" {
+		t.Fatal("png open showed no error")
+	}
+	r.Open(txt, false)
+	tt.Frame()
+	if r.path.Peek() != before || r.source.Peek() != src || !tt.HasText("Opened") {
+		t.Fatalf("txt open replaced the document: path=%q source=%q", r.path.Peek(), r.source.Peek())
+	}
+	startup := New(Options{Path: png, Persist: false})
+	t.Cleanup(startup.Close)
+	st := ui.NewTester(startup.View, 800, 600)
+	t.Cleanup(st.Close)
+	if startup.path.Peek() == png || strings.Contains(startup.source.Peek(), "PNG") {
+		t.Fatalf("startup opened png: path=%q source=%q texts=%q", startup.path.Peek(), startup.source.Peek(), st.Texts())
+	}
+}
+
 func TestSettingsStayOutOfUserDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("MDREADER_CONFIG", dir)
