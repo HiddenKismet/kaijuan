@@ -763,7 +763,7 @@ func (st *viewState) keyOf(i int) blockKey {
 	b := st.doc.Block(i)
 	k := blockKey{gen: st.gen, start: b.Start, kind: b.Kind, level: b.Level, ordered: b.Ordered, header: b.Header, alert: b.Alert}
 	switch b.Kind {
-	case parser.Paragraph:
+	case parser.Paragraph, parser.Heading:
 		k.images = imagesOnly(st.doc.Inlines(i))
 	case parser.List:
 		if b.Ordered {
@@ -955,6 +955,10 @@ func (st *viewState) syncRow(r *blockRow, j int, tight bool, base spanStyle) {
 		}
 		st.syncPara(r, j, base)
 	case parser.Heading:
+		if r.key.images {
+			st.syncImages(r, j)
+			return
+		}
 		h := th.Headings[b.Level-1]
 		s := base
 		s.weight, s.size, s.color = h.Weight, th.em(h.Size), h.Color
@@ -1712,7 +1716,13 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 		}
 		s := style.Of(style.FontSize(th.em(h.Size)), style.FontWeight(h.Weight), style.TextColor(h.Color), style.LineHeight(lh), style.Balance(true))
 		// Assistive technology reads a heading of its level.
-		heading := func() { st.text(r, s).Role(ui.RoleHeading).Level(r.key.level) }
+		heading := func() {
+			if r.key.images {
+				ui.Column().Role(ui.RoleHeading).Level(r.key.level).Children(func() { st.images(c, r) })
+				return
+			}
+			st.text(r, s).Role(ui.RoleHeading).Level(r.key.level)
+		}
 		if !h.Rule {
 			heading()
 			return
