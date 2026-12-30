@@ -731,6 +731,78 @@ func TestOpenLoadsImageFromTheNewFolder(t *testing.T) {
 	}
 }
 
+func TestOpenShowsTheImageFromTheNewFolder(t *testing.T) {
+	root := t.TempDir()
+	aDir := filepath.Join(root, "a")
+	bDir := filepath.Join(root, "b")
+	if err := os.Mkdir(aDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(bDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writePNGColor(t, filepath.Join(aDir, "pic.png"), color.RGBA{20, 80, 160, 255})
+	writePNGColor(t, filepath.Join(bDir, "pic.png"), color.RGBA{200, 20, 20, 255})
+	a := filepath.Join(aDir, "a.md")
+	b := filepath.Join(bDir, "b.md")
+	if err := os.WriteFile(a, []byte("# A\n\n![pic](pic.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# B\n\n![pic](pic.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 700)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	waitForImages(tt)
+	if n := countBlue(tt.Image()); n < 20 {
+		t.Fatalf("first folder image did not paint, blue=%d", n)
+	}
+	r.Open(b, false)
+	tt.Frame()
+	waitForImages(tt)
+	if !tt.HasText("B") {
+		t.Fatalf("second document missing: %q", tt.Texts())
+	}
+	if n := countRed(tt.Image()); n < 20 {
+		t.Fatalf("second folder image did not paint, red=%d blue=%d texts=%q", n, countBlue(tt.Image()), tt.Texts())
+	}
+}
+
+func TestReloadShowsReplacedLocalImage(t *testing.T) {
+	dir := t.TempDir()
+	pic := filepath.Join(dir, "pic.png")
+	writePNGColor(t, pic, color.RGBA{20, 80, 160, 255})
+	p := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(p, []byte("# A\n\n![pic](pic.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 700)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	waitForImages(tt)
+	if n := countBlue(tt.Image()); n < 20 {
+		t.Fatalf("first image did not paint, blue=%d", n)
+	}
+	writePNGColor(t, pic, color.RGBA{200, 20, 20, 255})
+	if err := os.WriteFile(p, []byte("# A changed\n\n![pic](pic.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.checkDisk()
+	tt.Frame()
+	waitForImages(tt)
+	if !tt.HasText("A changed") {
+		t.Fatalf("reload missed the new heading: %q", tt.Texts())
+	}
+	if n := countRed(tt.Image()); n < 20 {
+		t.Fatalf("replaced image did not paint, red=%d blue=%d", n, countBlue(tt.Image()))
+	}
+}
+
 func TestReloadAndThemeKeepScroll(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "long.md")
@@ -1146,6 +1218,37 @@ func waitForImages(tt *ui.Tester) {
 	for i := 0; i < 25; i++ {
 		time.Sleep(20 * time.Millisecond)
 		tt.Frame()
+	}
+}
+
+func countRed(img *image.RGBA) int {
+	n := 0
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			c := img.RGBAAt(x, y)
+			if c.R > 140 && c.G < 40 && c.B < 40 {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func writePNGColor(t *testing.T, path string, c color.RGBA) {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
+	for y := 0; y < 20; y++ {
+		for x := 0; x < 40; x++ {
+			img.Set(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
