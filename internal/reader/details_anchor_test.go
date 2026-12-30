@@ -116,6 +116,68 @@ func TestLinkInsideDetailsScrollsToOuterHeading(t *testing.T) {
 	headingInView(t, tt, "arrived-outer")
 }
 
+func nestedDetailsAnchorDoc(open bool) string {
+	var b strings.Builder
+	b.WriteString("[go](#deep-head)\n\n")
+	for i := 0; i < 28; i++ {
+		b.WriteString("pad paragraph\n\n")
+	}
+	tag := "<details>\n"
+	if open {
+		tag = "<details open>\n"
+	}
+	b.WriteString(tag)
+	b.WriteString("<summary>outer</summary>\n\n")
+	b.WriteString(tag)
+	b.WriteString("<summary>inner</summary>\n\n")
+	for i := 0; i < 12; i++ {
+		b.WriteString("inside pad\n\n")
+	}
+	b.WriteString("## Deep Head\n\narrived-deep\n\n</details>\n\n</details>\n")
+	return b.String()
+}
+
+func TestNestedDetailsHeadingSlugScrolls(t *testing.T) {
+	r, tt := openDetailsDoc(t, nestedDetailsAnchorDoc(true))
+	clickLink(t, tt, "go")
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	if r.scroll.Y() <= 0 {
+		t.Fatalf("nested details heading slug did not scroll: y=%v", r.scroll.Y())
+	}
+	headingInView(t, tt, "Deep Head")
+	headingInView(t, tt, "arrived-deep")
+}
+
+func TestClosedNestedDetailsHeadingSlugOpensAndScrolls(t *testing.T) {
+	r, tt := openDetailsDoc(t, nestedDetailsAnchorDoc(false))
+	if tt.HasText("arrived-deep") {
+		t.Fatalf("closed nested details already showed the heading: %q", tt.Texts())
+	}
+	clickLink(t, tt, "go")
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	if r.scroll.Y() <= 0 {
+		t.Fatalf("closed nested details heading slug did not scroll: y=%v", r.scroll.Y())
+	}
+	headingInView(t, tt, "Deep Head")
+	headingInView(t, tt, "arrived-deep")
+}
+
+func TestOutlineScrollsToHeadingInsideNestedDetails(t *testing.T) {
+	r, tt := openDetailsDoc(t, nestedDetailsAnchorDoc(true))
+	if !tt.HasText("Deep Head") {
+		t.Fatalf("outline did not list Deep Head: %q", tt.Texts())
+	}
+	tt.ClickAt(ui.Point{X: 1100, Y: 90})
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	if r.scroll.Y() <= 0 {
+		t.Fatalf("outline did not scroll to the nested details heading: y=%v", r.scroll.Y())
+	}
+	headingInView(t, tt, "arrived-deep")
+}
+
 func TestClosedDetailsHTMLIDOpensAndScrolls(t *testing.T) {
 	r, tt := openDetailsDoc(t, detailsAnchorDoc(false, "mark"))
 	clickLink(t, tt, "go")
