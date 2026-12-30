@@ -366,7 +366,7 @@ func htmlMarkdown(n *html.Node) string {
 			switch strings.ToLower(c.Data) {
 			case "p", "div":
 				b.WriteString(strings.TrimSpace(htmlInline(c)))
-				b.WriteByte('\n')
+				b.WriteString("\n\n")
 				continue
 			case "ul", "ol":
 				b.WriteString(htmlList(c, strings.EqualFold(c.Data, "ol")))
