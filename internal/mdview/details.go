@@ -336,15 +336,24 @@ func (st *viewState) details(c *ui.Context, r *blockRow) {
 			if !strings.HasSuffix(inner, "\n") {
 				inner += "\n"
 			}
+			if tail := st.definitionTail(); tail != "" {
+				inner += "\n" + tail
+			}
 			anchor := st.o.OnAnchor
 			if anchor == nil {
 				anchor = st.scrollToAnchor
+			}
+			note := st.o.OnNote
+			if note == nil {
+				note = st.openNoteLabel
 			}
 			r.inner = View(inner, &Options{
 				Theme:          &st.th,
 				Extensions:     st.o.Extensions,
 				OnLink:         st.o.OnLink,
 				OnAnchor:       anchor,
+				OnNote:         note,
+				hideNotes:      true,
 				LoadImage:      st.o.LoadImage,
 				Math:           st.o.Math,
 				InlineMath:     st.o.InlineMath,
@@ -356,6 +365,71 @@ func (st *viewState) details(c *ui.Context, r *blockRow) {
 		})
 	})
 	_ = c
+}
+
+func (st *viewState) definitionTail() string {
+	src := st.doc.Source()
+	if st.defSrc == src {
+		return st.defTail
+	}
+	st.defSrc = src
+	st.defTail = definitionTail(st.doc)
+	return st.defTail
+}
+
+func definitionTail(d *parser.Document) string {
+	src := d.Source()
+	var b strings.Builder
+	for i := 1; i < d.Len(); i++ {
+		blk := d.Block(i)
+		if blk.Kind != parser.FootnoteDefinition {
+			continue
+		}
+		b.WriteString(strings.TrimRight(src[blk.Start:blk.End], "\n"))
+		b.WriteString("\n\n")
+	}
+	type span struct{ start, end int }
+	var codes []span
+	for i := 1; i < d.Len(); i++ {
+		blk := d.Block(i)
+		if blk.Kind == parser.CodeBlock {
+			codes = append(codes, span{blk.Start, blk.End})
+		}
+	}
+	code := 0
+	for start := 0; start < len(src); {
+		end := strings.IndexByte(src[start:], '\n')
+		next := len(src)
+		lineEnd := len(src)
+		if end >= 0 {
+			lineEnd = start + end
+			next = lineEnd + 1
+		}
+		for code < len(codes) && codes[code].end <= start {
+			code++
+		}
+		inCode := code < len(codes) && start >= codes[code].start && start < codes[code].end
+		if !inCode && linkDefinitionLine(src[start:lineEnd]) {
+			b.WriteString(src[start:lineEnd])
+			b.WriteString("\n\n")
+		}
+		start = next
+	}
+	return b.String()
+}
+
+func linkDefinitionLine(line string) bool {
+	i := 0
+	for i < len(line) && i < 3 && line[i] == ' ' {
+		i++
+	}
+	if i >= len(line) || line[i] != '[' {
+		return false
+	}
+	if i+1 < len(line) && line[i+1] == '^' {
+		return false
+	}
+	return strings.Contains(line[i:], "]:")
 }
 
 func (st *viewState) detailsBlockOf(i int) int {

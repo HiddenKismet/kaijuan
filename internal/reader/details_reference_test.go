@@ -38,4 +38,17 @@ func TestDetailsFootnoteClickReachesTheNote(t *testing.T) {
 	if !ok || at.Y < 0 || at.Y >= 800 {
 		t.Fatalf("details footnote click did not reach the note: y=%v at=%v ok=%v", r.scroll.Y(), at, ok)
 	}
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	back, ok := tt.Find("↩")
+	if !ok {
+		t.Fatalf("footnote return link missing: %q", tt.Texts())
+	}
+	tt.ClickAt(ui.Point{X: back.X + back.W/2, Y: back.Y + back.H/2})
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	ref, ok := tt.Find("Inside see")
+	if !ok || ref.Y < 0 || ref.Y >= 800 {
+		t.Fatalf("footnote return did not reach the details reference: y=%v at=%v ok=%v", r.scroll.Y(), ref, ok)
+	}
 }
