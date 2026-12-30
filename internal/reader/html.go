@@ -131,9 +131,18 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			flush()
 		case "table":
 			flush()
-			md.WriteString(htmlTable(n))
-			md.WriteString("\n\n")
-			flush()
+			src, spans := htmlTable(n)
+			src = strings.TrimSpace(src)
+			if src == "" {
+				return
+			}
+			o := r.htmlOptions()
+			o.TableColspans = spans
+			el := mdview.View(src, o)
+			el.Style(s.Width(s.Fill))
+			if center {
+				el.Style(s.TextAlign(s.Center))
+			}
 		case "ul", "ol":
 			flush()
 			md.WriteString(htmlList(n, n.Data == "ol"))
@@ -389,15 +398,26 @@ func htmlText(n *html.Node) string {
 	return b.String()
 }
 
-func htmlTable(n *html.Node) string {
-	var rows [][]string
+func htmlTable(n *html.Node) (string, [][]int) {
+	type htmlCell struct {
+		text string
+		span int
+	}
+	var rows [][]htmlCell
 	var walk func(*html.Node)
 	walk = func(cur *html.Node) {
 		if cur.Type == html.ElementNode && cur.Data == "tr" {
-			var cells []string
+			var cells []htmlCell
 			for c := cur.FirstChild; c != nil; c = c.NextSibling {
 				if c.Type == html.ElementNode && (c.Data == "td" || c.Data == "th") {
-					cells = append(cells, strings.TrimSpace(strings.ReplaceAll(htmlInlineFlat(c), "|", "\\|")))
+					span := 1
+					if n, err := strconv.Atoi(strings.TrimSpace(attrOf(c, "colspan"))); err == nil && n > 1 {
+						span = n
+					}
+					cells = append(cells, htmlCell{
+						text: strings.TrimSpace(strings.ReplaceAll(htmlInlineFlat(c), "|", "\\|")),
+						span: span,
+					})
 				}
 			}
 			if len(cells) > 0 {
@@ -411,36 +431,58 @@ func htmlTable(n *html.Node) string {
 	}
 	walk(n)
 	if len(rows) == 0 {
-		return htmlText(n)
+		return htmlText(n), nil
 	}
 	cols := 0
 	for _, row := range rows {
-		if len(row) > cols {
-			cols = len(row)
+		width := 0
+		for _, cell := range row {
+			width += cell.span
+		}
+		if width > cols {
+			cols = width
 		}
 	}
+	spans := make([][]int, len(rows))
 	var b strings.Builder
-	writeRow := func(row []string) {
+	writeRow := func(i int, row []htmlCell) {
+		spans[i] = make([]int, cols)
 		b.WriteByte('|')
-		for i := 0; i < cols; i++ {
-			b.WriteByte(' ')
-			if i < len(row) {
-				b.WriteString(row[i])
+		col := 0
+		for _, cell := range row {
+			if col >= cols {
+				break
 			}
+			span := cell.span
+			if col+span > cols {
+				span = cols - col
+			}
+			spans[i][col] = span
+			b.WriteByte(' ')
+			b.WriteString(cell.text)
 			b.WriteString(" |")
+			for n := 1; n < span; n++ {
+				b.WriteString("  |")
+			}
+			col += span
+		}
+		for col < cols {
+			spans[i][col] = 1
+			b.WriteString("  |")
+			col++
 		}
 		b.WriteByte('\n')
 	}
-	writeRow(rows[0])
+	writeRow(0, rows[0])
 	b.WriteByte('|')
 	for i := 0; i < cols; i++ {
 		b.WriteString(" --- |")
 	}
 	b.WriteByte('\n')
-	for _, row := range rows[1:] {
-		writeRow(row)
+	for i, row := range rows[1:] {
+		writeRow(i+1, row)
 	}
-	return b.String()
+	return b.String(), spans
 }
 
 func htmlList(n *html.Node, ordered bool) string {

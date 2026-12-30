@@ -41,3 +41,4 @@ This package is a copy of MyGo's Markdown view, used under the MIT license in `L
 - HTML blocks fill the measure. Standalone HTML images center like Markdown images.
 - A paragraph of HTML badge images stays on one row and keeps each image's link.
 - `** x **` with spaces just inside the markers still shows as strong.
+- An HTML table can pass a column span for each cell, and a covered cell is left unpainted.

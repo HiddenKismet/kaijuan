@@ -49,6 +49,10 @@ type Options struct {
 	// on that item. A Markdown file leaves this off, so a later item counts
 	// on from the first number.
 	HonorOrderedNumbers bool
+	// TableColspans is the column span of each cell in a table this view
+	// paints alone. A zero span marks a cell covered by an earlier span.
+	// A Markdown file leaves this nil, and every cell stays one column.
+	TableColspans [][]int
 
 	// OnLink receives the destination of a clicked link. Return true to
 	// handle the click or suppress it. If OnLink is nil or returns false,

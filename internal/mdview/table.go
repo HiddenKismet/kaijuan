@@ -235,6 +235,10 @@ func (st *viewState) table(c *ui.Context, r *blockRow) {
 				})
 				el.Children(func() {
 					ui.For(kidsSignal(row), rowKey, func(cell *blockRow) {
+						span := tableColspan(st, row, cell)
+						if span == 0 {
+							return
+						}
 						role := ui.RoleCell
 						if header {
 							role = ui.RoleColumnHeader
@@ -243,7 +247,11 @@ func (st *viewState) table(c *ui.Context, r *blockRow) {
 							k := cell.number.Get()
 							s := style.Of(style.Padding(padY, padX), style.NoShrink(true))
 							if w := stretchedWidths(ts.widths.Get(), avail.Get().Width-2); k < len(w) {
-								s = style.Of(s, style.Width(w[k]))
+								width := w[k]
+								for n := 1; n < span && k+n < len(w); n++ {
+									width += w[k+n]
+								}
+								s = style.Of(s, style.Width(width))
 							}
 							return s
 						}))
@@ -291,6 +299,21 @@ func stretchedWidths(widths []float32, avail float32) []float32 {
 		out[i] = w + extra*w/sum
 	}
 	return out
+}
+
+func tableColspan(st *viewState, row, cell *blockRow) int {
+	spans := st.o.TableColspans
+	if len(spans) == 0 || row.number == nil || cell.number == nil {
+		return 1
+	}
+	r, c := row.number.Peek(), cell.number.Peek()
+	if r < 0 || r >= len(spans) || c < 0 || c >= len(spans[r]) {
+		return 1
+	}
+	if spans[r][c] < 0 {
+		return 1
+	}
+	return spans[r][c]
 }
 
 // spansText returns the text of spans.
