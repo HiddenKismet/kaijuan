@@ -19,6 +19,17 @@ func TestDetailsResolvesFootnoteAndReference(t *testing.T) {
 	}
 }
 
+func TestFootnoteDefinedInsideDetailsKeepsItsBody(t *testing.T) {
+	src := "Outside see[^1].\n\n<details open>\n<summary>more</summary>\n\n[^1]: arrived-inside\n\n</details>\n"
+	_, tt := openDetailsDoc(t, src)
+	if !tt.HasText("arrived-inside") {
+		t.Fatalf("footnote body defined inside details disappeared: %q", tt.Texts())
+	}
+	if n := strings.Count(strings.Join(tt.Texts(), "\n"), "arrived-inside"); n != 1 {
+		t.Fatalf("footnote body showed %d times: %q", n, tt.Texts())
+	}
+}
+
 func TestDetailsFootnoteClickReachesTheNote(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("<details open>\n<summary>more</summary>\n\nInside see[^1]\n\n</details>\n\n")
