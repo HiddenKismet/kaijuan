@@ -79,10 +79,11 @@ type Reader struct {
 	headKids  map[int]bool
 	viewW     *ui.Signal[float32]
 
-	modTime time.Time
-	modSize int64
-	headBox map[int]ui.Element
-	folded  map[string]bool
+	modTime    time.Time
+	modSize    int64
+	imageFiles map[string]imageStamp
+	headBox    map[int]ui.Element
+	folded     map[string]bool
 }
 
 type Options struct {
@@ -208,6 +209,7 @@ func (r *Reader) showWelcome() {
 	r.dir = ""
 	r.rootDir = ""
 	r.expanded = map[string]bool{}
+	r.imageFiles = nil
 	r.setSource("")
 	r.files.Set(nil)
 	r.meta.Set(doc.FileMeta{})
@@ -316,6 +318,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	if info, e := os.Stat(d.Path); e == nil {
 		r.modTime, r.modSize = info.ModTime(), info.Size()
 	}
+	r.noteImageFiles()
 	r.meta.Set(doc.ReadMeta(d.Path))
 	r.gen.Update(func(n int) int { return n + 1 })
 	r.leftOver.Set(false)
@@ -375,6 +378,7 @@ func (r *Reader) Reload(keepScroll bool) {
 	if info, e := os.Stat(d.Path); e == nil {
 		r.modTime, r.modSize = info.ModTime(), info.Size()
 	}
+	r.noteImageFiles()
 	r.meta.Set(doc.ReadMeta(d.Path))
 	r.gen.Update(func(n int) int { return n + 1 })
 	if keepScroll {

@@ -803,6 +803,61 @@ func TestReloadShowsReplacedLocalImage(t *testing.T) {
 	}
 }
 
+func TestWatchShowsReplacedLocalImage(t *testing.T) {
+	dir := t.TempDir()
+	pic := filepath.Join(dir, "pic.png")
+	writePNGColor(t, pic, color.RGBA{20, 80, 160, 255})
+	p := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(p, []byte("# A\n\n![pic](pic.png)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 700)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	waitForImages(tt)
+	if n := countBlue(tt.Image()); n < 20 {
+		t.Fatalf("first image did not paint, blue=%d", n)
+	}
+	writePNGColor(t, pic, color.RGBA{200, 20, 20, 255})
+	r.checkDisk()
+	tt.Frame()
+	waitForImages(tt)
+	if r.source.Peek() != "# A\n\n![pic](pic.png)\n" {
+		t.Fatalf("markdown changed: %q", r.source.Peek())
+	}
+	if n := countRed(tt.Image()); n < 20 {
+		t.Fatalf("replaced image did not paint, red=%d blue=%d", n, countBlue(tt.Image()))
+	}
+}
+
+func TestWatchShowsReplacedHTMLImage(t *testing.T) {
+	dir := t.TempDir()
+	pic := filepath.Join(dir, "pic.png")
+	writePNGColor(t, pic, color.RGBA{20, 80, 160, 255})
+	p := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(p, []byte("# A\n\n<img src=\"pic.png\">\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 700)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	waitForImages(tt)
+	if n := countBlue(tt.Image()); n < 20 {
+		t.Fatalf("first html image did not paint, blue=%d", n)
+	}
+	writePNGColor(t, pic, color.RGBA{200, 20, 20, 255})
+	r.checkDisk()
+	tt.Frame()
+	waitForImages(tt)
+	if n := countRed(tt.Image()); n < 20 {
+		t.Fatalf("replaced html image did not paint, red=%d blue=%d", n, countBlue(tt.Image()))
+	}
+}
+
 func TestReloadAndThemeKeepScroll(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "long.md")
