@@ -3,6 +3,7 @@ package images
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"image"
@@ -31,10 +32,9 @@ const (
 )
 
 type Key struct {
-	URL  string
-	Dir  string
-	Mod  int64
-	Size int64
+	URL string
+	Dir string
+	Sum [sha256.Size]byte
 }
 
 type entry struct {
@@ -115,12 +115,11 @@ func (l *Loader) cacheKey(raw, dir string) (Key, error) {
 	if !local {
 		return key, nil
 	}
-	info, err := os.Stat(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return key, nil
 	}
-	key.Mod = info.ModTime().UnixNano()
-	key.Size = info.Size()
+	key.Sum = sha256.Sum256(data)
 	return key, nil
 }
 

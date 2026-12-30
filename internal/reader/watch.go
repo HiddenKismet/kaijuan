@@ -1,6 +1,7 @@
 package reader
 
 import (
+	"crypto/sha256"
 	"os"
 	"strings"
 	"time"
@@ -15,8 +16,7 @@ import (
 )
 
 type imageStamp struct {
-	mod  time.Time
-	size int64
+	sum [sha256.Size]byte
 }
 
 func (r *Reader) armWatch() {
@@ -82,7 +82,7 @@ func (r *Reader) imageFilesChanged() bool {
 	}
 	for path, stamp := range now {
 		prev, ok := r.imageFiles[path]
-		if !ok || !stamp.mod.Equal(prev.mod) || stamp.size != prev.size {
+		if !ok || stamp.sum != prev.sum {
 			return true
 		}
 	}
@@ -97,11 +97,11 @@ func (r *Reader) currentImageFiles() map[string]imageStamp {
 		if !ok {
 			continue
 		}
-		info, err := os.Stat(path)
+		data, err := os.ReadFile(path)
 		if err != nil {
 			continue
 		}
-		out[path] = imageStamp{mod: info.ModTime(), size: info.Size()}
+		out[path] = imageStamp{sum: sha256.Sum256(data)}
 	}
 	return out
 }
