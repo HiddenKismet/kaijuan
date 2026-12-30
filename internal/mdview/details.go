@@ -186,7 +186,9 @@ func codeContains(d *parser.Document, i int) bool {
 
 func (st *viewState) insideDetails(parent, j int) bool {
 	st.ensureDetails()
-	_ = parent
+	if parent > 0 && st.doc.Block(parent).Kind == parser.FootnoteDefinition {
+		return false
+	}
 	return st.detIn[j]
 }
 
