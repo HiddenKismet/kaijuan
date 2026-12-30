@@ -1,7 +1,12 @@
 package doc
 
+type histEntry struct {
+	path string
+	y    float32
+}
+
 type History struct {
-	items []string
+	items []histEntry
 	i     int
 }
 
@@ -9,7 +14,21 @@ func (h *History) Current() string {
 	if h.i < 0 || h.i >= len(h.items) {
 		return ""
 	}
-	return h.items[h.i]
+	return h.items[h.i].path
+}
+
+func (h *History) Scroll() float32 {
+	if h.i < 0 || h.i >= len(h.items) {
+		return 0
+	}
+	return h.items[h.i].y
+}
+
+func (h *History) SetScroll(y float32) {
+	if h.i < 0 || h.i >= len(h.items) {
+		return
+	}
+	h.items[h.i].y = y
 }
 
 func (h *History) Push(path string) {
@@ -22,7 +41,7 @@ func (h *History) Push(path string) {
 	if h.i < len(h.items)-1 {
 		h.items = h.items[:h.i+1]
 	}
-	h.items = append(h.items, path)
+	h.items = append(h.items, histEntry{path: path})
 	h.i = len(h.items) - 1
 }
 
