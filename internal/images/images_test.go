@@ -17,6 +17,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestLoadLocalQueryAndFragment(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, filepath.Join(dir, "pic.png"), 8, 6)
+	l := New()
+	for _, raw := range []string{"pic.png?raw=1", "pic.png#frag"} {
+		src, err := l.Load(raw, dir)
+		if err != nil || src == nil {
+			t.Fatalf("%s: %v %v", raw, src, err)
+		}
+	}
+}
+
 func TestLoadLocalPNGAndEncodedName(t *testing.T) {
 	dir := t.TempDir()
 	name := "你好.png"
