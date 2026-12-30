@@ -33,6 +33,19 @@ func (h *History) SetScroll(y float32) {
 	h.items[h.i].y = y
 }
 
+// ReplacePath rewrites every history entry that names old so a renamed
+// open file keeps the same back and forward trail.
+func (h *History) ReplacePath(old, next string) {
+	if old == "" || next == "" {
+		return
+	}
+	for i := range h.items {
+		if strings.EqualFold(h.items[i].path, old) {
+			h.items[i].path = next
+		}
+	}
+}
+
 func (h *History) Push(path string) {
 	if path == "" {
 		return
