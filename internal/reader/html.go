@@ -380,6 +380,7 @@ func htmlMarkdown(n *html.Node) string {
 				continue
 			case "ul", "ol":
 				b.WriteString(htmlList(c, strings.EqualFold(c.Data, "ol")))
+				b.WriteByte('\n')
 				continue
 			}
 		}
