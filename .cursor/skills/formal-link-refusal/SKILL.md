@@ -29,15 +29,11 @@ A pass prints `PASS`. A failure prints one line per href, with the href, the kin
 
 ## Current result
 
-Last run on commit `3883d1b8dc6d23533c469e3a3150937077713626`: **fail**. 181 of 1150 generated hrefs are UNC paths that `Resolve` accepts as local Markdown. Examples:
+Last run after `Resolve` started rejecting UNC and device paths: **pass**. All 1150 generated hrefs matched the property.
 
-- href `\\host\share\a.md` returns kind local and path `\\host\share\a.md`
-- href `//host/share/a.md` returns kind local and path `C:\notes\share\a.md`
-- href `%5C%5Chost%5Cshare%5Ca.md` returns kind local and path `\\host\share\a.md`
+Before that fix, the same check failed on 181 UNC hrefs, including `\\host\share\a.md`, `//host/share/a.md`, and `%5C%5Chost%5Cshare%5Ca.md`.
 
-The same run accepted no other protocol, no `.exe` path, and no device path from this grammar. Do not weaken the property to make the check pass. A change to `Resolve` is a product fix, and only after the user asks for that fix.
-
-The check can fail for a new reason. A scratch edit that classified `javascript:` as `KindExternal` added three failures, including `javascript:alert(1)`.
+The check can still fail. A scratch edit that classified `javascript:` as `KindExternal` reported `javascript:alert(1)` as an other-protocol failure. Removing the `networkPath` guard made the UNC hrefs fail again.
 
 ## How to read a failure
 
@@ -60,11 +56,11 @@ The check can fail for a new reason. A scratch edit that classified `javascript:
 
 | Code | Role |
 | --- | --- |
-| `internal/doc/link.go` `Resolve`, `localDoc`, `winAbs`, `isMarkdown` | Classifies the href |
+| `internal/doc/link.go` `Resolve`, `localDoc`, `networkPath`, `winAbs`, `isMarkdown` | Classifies the href and refuses UNC and device paths |
 | `internal/reader/reader.go` `Follow` | Opens `KindLocalDoc` |
 | `README.md` Limits | States the refusal promise |
 
-Sync commit: `3883d1b8dc6d23533c469e3a3150937077713626`.
+Sync commit: `ca041f13daa56974835c55656d5f1324a4366f3f`.
 
 If `link.go`, `Follow`, or the README link rules changed after that commit, rerun the check and read the diff before trusting the old result. Move the sync commit forward only after the check still describes the code at the new commit.
 

@@ -60,6 +60,18 @@ func TestResolveLinks(t *testing.T) {
 	if g := Resolve(base, "tool.exe"); g.Kind != KindRejected {
 		t.Fatalf("exe %+v", g)
 	}
+	if g := Resolve(base, `\\host\share\a.md`); g.Kind != KindRejected {
+		t.Fatalf("unc %+v", g)
+	}
+	if g := Resolve(base, `//host/share/a.md`); g.Kind != KindRejected {
+		t.Fatalf("slash unc %+v", g)
+	}
+	if g := Resolve(base, `%5C%5Chost%5Cshare%5Ca.md`); g.Kind != KindRejected {
+		t.Fatalf("encoded unc %+v", g)
+	}
+	if g := Resolve(base, `\\?\C:\notes\a.md`); g.Kind != KindRejected {
+		t.Fatalf("device %+v", g)
+	}
 	if g := Resolve(base, "%E4%BD%A0%E5%A5%BD.md"); g.Kind != KindLocalDoc || filepath.Base(g.Path) != "你好.md" {
 		t.Fatalf("percent %+v", g)
 	}

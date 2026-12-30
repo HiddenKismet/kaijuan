@@ -27,6 +27,9 @@ func Resolve(basePath, href string) Link {
 	if href == "" {
 		return Link{Kind: KindRejected, Dest: href}
 	}
+	if networkPath(href) {
+		return Link{Kind: KindRejected, Dest: href}
+	}
 	if strings.HasPrefix(href, "#") {
 		return Link{Kind: KindAnchor, Dest: href, Anchor: decodeAnchor(strings.TrimPrefix(href, "#"))}
 	}
@@ -79,7 +82,7 @@ func Resolve(basePath, href string) Link {
 
 func localDoc(path, anchor, href string) Link {
 	path = filepath.Clean(path)
-	if !isMarkdown(path) {
+	if networkPath(path) || !isMarkdown(path) {
 		return Link{Kind: KindRejected, Dest: href}
 	}
 	if abs, err := filepath.Abs(path); err == nil {
@@ -104,6 +107,24 @@ func fragmentOf(href string) string {
 		return href[i+1:]
 	}
 	return ""
+}
+
+func networkPath(p string) bool {
+	for _, cand := range []string{p, unescapeHref(p)} {
+		s := strings.ReplaceAll(cand, "/", `\`)
+		if strings.HasPrefix(s, `\\`) {
+			return true
+		}
+	}
+	return false
+}
+
+func unescapeHref(p string) string {
+	d, err := url.PathUnescape(p)
+	if err != nil {
+		return p
+	}
+	return d
 }
 
 func winAbs(p string) bool {
