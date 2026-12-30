@@ -145,6 +145,39 @@ func TestReloadSeesChangedLocalImage(t *testing.T) {
 	}
 }
 
+func TestReloadSeesSameStampLocalImage(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.png")
+	writePNGColor(t, path, color.RGBA{20, 80, 160, 255})
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := New()
+	src, err := l.Load("a.png", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writePNGColor(t, path, color.RGBA{200, 20, 20, 255})
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	afterInfo, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterInfo.Size() != info.Size() || !afterInfo.ModTime().Equal(info.ModTime()) {
+		t.Fatalf("rewrite changed the stamp")
+	}
+	next, err := l.Load("a.png", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next == src {
+		t.Fatal("same stamp reload reused the cached image")
+	}
+}
+
 func TestLoadDataURL(t *testing.T) {
 	var buf bytes.Buffer
 	img := image.NewRGBA(image.Rect(0, 0, 3, 2))
@@ -155,6 +188,24 @@ func TestLoadDataURL(t *testing.T) {
 	src, err := New().Load(raw, "")
 	if err != nil || src == nil {
 		t.Fatalf("%v %v", src, err)
+	}
+}
+
+func writePNGColor(t *testing.T, path string, c color.RGBA) {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	for y := 0; y < 4; y++ {
+		for x := 0; x < 4; x++ {
+			img.Set(x, y, c)
+		}
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
 	}
 }
 
