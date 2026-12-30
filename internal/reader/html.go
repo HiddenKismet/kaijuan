@@ -563,40 +563,58 @@ func htmlListAt(n *html.Node, ordered bool, depth int) string {
 }
 
 func htmlListItem(li *html.Node, depth int) string {
-	var parts []string
+	type bit struct {
+		nested bool
+		text   string
+	}
+	var bits []bit
 	var inline strings.Builder
-	var nested strings.Builder
 	flush := func() {
 		text := strings.TrimSpace(inline.String())
 		inline.Reset()
 		if text != "" {
-			parts = append(parts, text)
+			bits = append(bits, bit{text: text})
 		}
 	}
 	for c := li.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode && (strings.EqualFold(c.Data, "ul") || strings.EqualFold(c.Data, "ol")) {
-			nested.WriteString(htmlListAt(c, strings.EqualFold(c.Data, "ol"), depth+1))
+			flush()
+			bits = append(bits, bit{nested: true, text: strings.TrimRight(htmlListAt(c, strings.EqualFold(c.Data, "ol"), depth+1), "\n")})
 			continue
 		}
 		if c.Type == html.ElementNode && (strings.EqualFold(c.Data, "p") || strings.EqualFold(c.Data, "div")) {
 			flush()
 			text := strings.TrimSpace(htmlInline(c))
 			if text != "" {
-				parts = append(parts, text)
+				bits = append(bits, bit{text: text})
 			}
 			continue
 		}
 		inline.WriteString(htmlInline(c))
 	}
 	flush()
-	text := strings.Join(parts, "\n\n"+strings.Repeat("  ", depth+1))
-	if nested.Len() == 0 {
-		return text
+	if len(bits) == 0 {
+		return ""
 	}
-	if text == "" {
-		return "\n" + strings.TrimRight(nested.String(), "\n")
+	indent := strings.Repeat("  ", depth+1)
+	var b strings.Builder
+	for i, item := range bits {
+		if i == 0 {
+			if item.nested {
+				b.WriteByte('\n')
+			}
+			b.WriteString(item.text)
+			continue
+		}
+		if item.nested {
+			b.WriteByte('\n')
+		} else {
+			b.WriteString("\n\n")
+			b.WriteString(indent)
+		}
+		b.WriteString(item.text)
 	}
-	return text + "\n" + strings.TrimRight(nested.String(), "\n")
+	return b.String()
 }
 
 func htmlDefinitionList(n *html.Node) string {
