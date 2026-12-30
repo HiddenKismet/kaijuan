@@ -152,6 +152,9 @@ func (st *viewState) htmlAnchorNamed(name string) int {
 					(strings.EqualFold(id, name) || strings.EqualFold(aname, name)) {
 					return st.visibleAnchorTarget(i)
 				}
+				if id := htmlElementID(n.Text); id != "" && strings.EqualFold(id, name) {
+					return st.visibleAnchorTarget(i)
+				}
 			}
 		case parser.HTMLBlock:
 			if htmlBlockHasAnchor(d.Lines(i), name) {
