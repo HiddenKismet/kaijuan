@@ -50,8 +50,11 @@ func (r *Reader) View() {
 	ui.Column().
 		Style(s.Width(s.Fill), s.Height(s.Fill)).
 		OnFileDrop(func(files []string) {
-			if len(files) > 0 {
-				r.Open(files[0], false)
+			for _, path := range files {
+				if isDir(path) || isMarkdown(path) {
+					r.Open(path, false)
+					return
+				}
 			}
 		}).
 		OnScroll(func(ev ui.ScrollEvent) bool {

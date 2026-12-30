@@ -39,8 +39,7 @@ func ListTree(root, current string, expanded map[string]bool) []FileEntry {
 				dirs = append(dirs, e)
 				continue
 			}
-			ext := strings.ToLower(filepath.Ext(name))
-			if ext == ".md" || ext == ".markdown" || ext == ".mdown" {
+			if isMarkdown(name) {
 				files = append(files, e)
 			}
 		}
@@ -65,6 +64,15 @@ func ListTree(root, current string, expanded map[string]bool) []FileEntry {
 	}
 	walk(root, 0)
 	return out
+}
+
+func isMarkdown(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".md", ".markdown", ".mdown":
+		return true
+	default:
+		return false
+	}
 }
 
 func isDir(path string) bool {
