@@ -116,6 +116,9 @@ type Options struct {
 	// without it. A row or a cell of a table scrolls the table into view.
 	// The document is the view's: read it, never change it.
 	AnchorBlock func(d *parser.Document, name string) int
+	// OnAnchor, when set, receives an anchor this view does not have.
+	// A details body uses it to reach a heading outside that body.
+	OnAnchor func(name string) bool
 	// LoadImage loads the image at url, on a goroutine of its own, for the
 	// views to show; until it has, they show its description. Without
 	// it, images show as their descriptions. FileImages loads files.
@@ -681,6 +684,10 @@ type blockRow struct {
 	// scroll to; backEl is a footnote's return link while shown.
 	el     ui.Element
 	backEl ui.Element
+	// inner is the view of an open details body, and innerAt is where
+	// that body's source starts in this document.
+	inner   *ViewElement
+	innerAt int
 	// ver changes as the block does, for Options.Block to be asked
 	// again, and seen is what the block was as ver last changed.
 	ver  *ui.Signal[int]
@@ -1461,7 +1468,13 @@ func (st *viewState) followDest(dest string) {
 		return
 	case strings.HasPrefix(dest, "#"):
 		// To a heading, or the block AnchorBlock finds.
-		st.scrollToAnchor(dest)
+		if st.scrollToAnchor(dest) {
+			return
+		}
+		st.anchor = ""
+		if st.o.OnAnchor != nil {
+			st.o.OnAnchor(dest)
+		}
 	case ui.SafeToOpen(dest):
 		st.c.OpenURL(dest)
 	}
@@ -2298,6 +2311,7 @@ func (st *viewState) scrollToBlock(i int) {
 		r = st.rowOfBlock(st.footnotes, i)
 	}
 	if r == nil {
+		st.scrollDetailsBlock(i, 8)
 		return
 	}
 	if !r.el.Valid() {
