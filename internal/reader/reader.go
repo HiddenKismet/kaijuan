@@ -1,0 +1,684 @@
+package reader
+
+import (
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
+
+	"mdreader/internal/brand"
+	"mdreader/internal/diagram"
+	"mdreader/internal/doc"
+	"mdreader/internal/fonts"
+	"mdreader/internal/images"
+	"mdreader/internal/mathtex"
+	"mdreader/internal/mdview"
+	"mdreader/internal/theme"
+)
+
+type Reader struct {
+	math    *mathtex.Renderer
+	diagram *diagram.Renderer
+	images  *images.Loader
+
+	source  *ui.Signal[string]
+	shown   *ui.Signal[string]
+	path    *ui.Signal[string]
+	errText *ui.Signal[string]
+	theme   *ui.Signal[string]
+	zoom    *ui.Signal[float32]
+	sidebar *ui.Signal[bool]
+	left    *ui.Signal[bool]
+	right   *ui.Signal[bool]
+	infoTab *ui.Signal[bool]
+	zoomHUD *ui.Signal[bool]
+	finding *ui.Signal[bool]
+	query   *ui.Signal[string]
+	match   *ui.Signal[int]
+	help    *ui.Signal[bool]
+	gen     *ui.Signal[int]
+	files   *ui.Signal[[]FileEntry]
+	recent  *ui.Signal[[]string]
+	words   *ui.Signal[int]
+	meta    *ui.Signal[doc.FileMeta]
+	heads   *ui.Signal[[]mdview.Heading]
+	anchor  *ui.Signal[string]
+	section *ui.Signal[string]
+	nav     *ui.Signal[int]
+
+	history   doc.History
+	opts      *mdview.Options
+	md        *mdview.ViewElement
+	scroll    *ui.ScrollState
+	found     *ui.TextHighlight
+	findInput *ui.TextInputElement
+	docView   ui.Element
+	win       *mygo.Window
+	post      func(func())
+	persist   bool
+	closed    bool
+	last      string
+	refresh   func()
+	dir       string
+	rootDir   string
+	expanded  map[string]bool
+	leftOver  *ui.Signal[bool]
+	rightOver *ui.Signal[bool]
+	foldGen   *ui.Signal[int]
+	headMin   int
+	headKids  map[int]bool
+	viewW     *ui.Signal[float32]
+
+	modTime time.Time
+	modSize int64
+	headBox map[int]ui.Element
+	folded  map[string]bool
+}
+
+type Options struct {
+	Path    string
+	Persist bool
+	Math    *mathtex.Renderer
+	Diagram *diagram.Renderer
+	Images  *images.Loader
+}
+
+func New(o Options) *Reader {
+	_ = fonts.Load()
+	if o.Math == nil {
+		m, err := mathtex.New()
+		if err != nil {
+			panic(err)
+		}
+		o.Math = m
+	}
+	if o.Diagram == nil {
+		o.Diagram = diagram.New()
+	}
+	if o.Images == nil {
+		o.Images = images.New()
+	}
+	st := Settings{Theme: string(theme.Light), Zoom: 1, Sidebar: true, Left: true, Right: true}
+	if o.Persist {
+		st = LoadSettings()
+	}
+	r := &Reader{
+		math:      o.Math,
+		diagram:   o.Diagram,
+		images:    o.Images,
+		source:    ui.NewSignal(""),
+		shown:     ui.NewSignal(""),
+		path:      ui.NewSignal(""),
+		errText:   ui.NewSignal(""),
+		theme:     ui.NewSignal(st.Theme),
+		zoom:      ui.NewSignal(st.Zoom),
+		sidebar:   ui.NewSignal(st.Sidebar),
+		left:      ui.NewSignal(st.Left),
+		right:     ui.NewSignal(st.Right),
+		infoTab:   ui.NewSignal(false),
+		zoomHUD:   ui.NewSignal(false),
+		finding:   ui.NewSignal(false),
+		query:     ui.NewSignal(""),
+		match:     ui.NewSignal(0),
+		help:      ui.NewSignal(false),
+		gen:       ui.NewSignal(0),
+		files:     ui.NewSignalFunc([]FileEntry{}, slices.Equal),
+		recent:    ui.NewSignalFunc(ExistingRecent(st.Recent), slices.Equal),
+		words:     ui.NewSignal(0),
+		last:      st.Last,
+		meta:      ui.NewSignal(doc.FileMeta{}),
+		heads:     ui.NewSignalFunc([]mdview.Heading{}, slices.Equal),
+		anchor:    ui.NewSignal(""),
+		section:   ui.NewSignal(""),
+		nav:       ui.NewSignal(0),
+		scroll:    ui.NewScrollState(),
+		persist:   o.Persist,
+		headBox:   map[int]ui.Element{},
+		folded:    map[string]bool{},
+		leftOver:  ui.NewSignal(false),
+		rightOver: ui.NewSignal(false),
+		foldGen:   ui.NewSignal(0),
+		headKids:  map[int]bool{},
+		viewW:     ui.NewSignal(float32(0)),
+		expanded:  map[string]bool{},
+	}
+	r.found = &ui.TextHighlight{
+		Terms: func() []string {
+			if !r.finding.Get() {
+				return nil
+			}
+			return []string{r.query.Get()}
+		},
+		Current: func() int { return r.match.Get() },
+	}
+	if o.Path != "" {
+		r.Open(o.Path, false)
+	} else if o.Persist {
+		opened := false
+		if st.Last != "" {
+			if _, err := os.Stat(st.Last); err == nil {
+				r.Open(st.Last, false)
+				opened = true
+			}
+		}
+		if !opened {
+			r.showWelcome()
+			if st.LastFolder != "" && isDir(st.LastFolder) {
+				r.OpenFolder(st.LastFolder)
+			}
+		}
+	} else {
+		r.showWelcome()
+	}
+	return r
+}
+
+func (r *Reader) SetMenuRefresh(fn func()) {
+	r.refresh = fn
+}
+
+func (r *Reader) RecentFiles() []string {
+	if r.recent == nil {
+		return nil
+	}
+	return r.recent.Peek()
+}
+
+func (r *Reader) Close() {
+	r.closed = true
+	r.save()
+}
+
+func (r *Reader) Attach(win *mygo.Window, post func(func())) {
+	r.win = win
+	if post != nil {
+		r.post = post
+	}
+	_ = win.SetIcon(brand.IconPNG)
+	r.applyChrome()
+}
+
+func (r *Reader) showWelcome() {
+	r.path.Set("")
+	r.errText.Set("")
+	r.dir = ""
+	r.rootDir = ""
+	r.expanded = map[string]bool{}
+	r.setSource("")
+	r.files.Set(nil)
+	r.meta.Set(doc.FileMeta{})
+	r.heads.Set(nil)
+}
+
+func (r *Reader) rebuildFiles() {
+	if r.rootDir == "" {
+		r.files.Set(nil)
+		return
+	}
+	if r.expanded == nil {
+		r.expanded = map[string]bool{}
+	}
+	r.files.Set(ListTree(r.rootDir, r.path.Peek(), r.expanded))
+}
+
+func (r *Reader) toggleDir(path string) {
+	if r.expanded == nil {
+		r.expanded = map[string]bool{}
+	}
+	path = cleanPath(path)
+	r.expanded[path] = !r.expanded[path]
+	r.rebuildFiles()
+}
+
+func (r *Reader) emptyWelcome() bool {
+	return r.path.Get() == "" && r.source.Get() == ""
+}
+
+func (r *Reader) setSource(src string) {
+	r.source.Set(src)
+	r.shown.Set(src)
+	r.words.Set(doc.WordCount(src))
+	r.headBox = map[int]ui.Element{}
+}
+
+func (r *Reader) Open(path string, keepScroll bool) {
+	path = filepath.Clean(path)
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if isDir(path) {
+		r.OpenFolder(path)
+		return
+	}
+	d, err := doc.Load(path)
+	if err != nil {
+		r.errText.Set("无法读取文件：" + err.Error())
+		if r.path.Peek() == "" && r.source.Peek() == "" {
+			r.setSource("# 无法打开文件\n\n" + err.Error() + "\n")
+		}
+		return
+	}
+	y := float32(0)
+	if keepScroll {
+		y = r.scroll.Y()
+	}
+	r.path.Set(d.Path)
+	r.errText.Set("")
+	r.dir = filepath.Dir(d.Path)
+	if r.rootDir == "" || !insideRoot(r.rootDir, d.Path) {
+		r.rootDir = r.dir
+		r.expanded = map[string]bool{}
+	} else {
+		if r.expanded == nil {
+			r.expanded = map[string]bool{}
+		}
+		expandAncestors(r.rootDir, d.Path, r.expanded)
+	}
+	r.setSource(d.Source)
+	r.history.Push(d.Path)
+	r.nav.Update(func(n int) int { return n + 1 })
+	r.rebuildFiles()
+	r.last = d.Path
+	if r.persist {
+		r.recent.Set(ExistingRecent(PushRecent(r.recent.Peek(), d.Path)))
+		r.save()
+	}
+	if r.refresh != nil {
+		r.refresh()
+	}
+	if info, e := os.Stat(d.Path); e == nil {
+		r.modTime, r.modSize = info.ModTime(), info.Size()
+	}
+	r.meta.Set(doc.ReadMeta(d.Path))
+	r.gen.Update(func(n int) int { return n + 1 })
+	r.leftOver.Set(false)
+	r.rightOver.Set(false)
+	if keepScroll {
+		r.restoreScroll(y)
+	} else if r.anchor.Peek() == "" {
+		r.scroll.ScrollTo(0, 0)
+	}
+	r.retitle()
+}
+
+func (r *Reader) restoreScroll(y float32) {
+	r.scroll.ScrollTo(0, y)
+	if r.post != nil {
+		r.post(func() { r.scroll.ScrollTo(0, y) })
+	}
+}
+
+func (r *Reader) OpenFolder(dir string) {
+	dir = cleanPath(dir)
+	if dir == "" || !isDir(dir) {
+		r.errText.Set("无法打开文件夹")
+		return
+	}
+	r.errText.Set("")
+	r.rootDir = dir
+	r.expanded = map[string]bool{}
+	r.rebuildFiles()
+	if r.persist {
+		r.save()
+	}
+	if r.refresh != nil {
+		r.refresh()
+	}
+}
+
+func (r *Reader) Reload(keepScroll bool) {
+	r.rebuildFiles()
+	p := r.path.Peek()
+	if p == "" {
+		return
+	}
+	d, err := doc.Load(p)
+	if err != nil {
+		r.errText.Set("无法读取文件：" + err.Error())
+		return
+	}
+	y := r.scroll.Y()
+	r.errText.Set("")
+	r.setSource(d.Source)
+	if r.rootDir == "" && d.Path != "" {
+		r.rootDir = filepath.Dir(d.Path)
+	}
+	r.rebuildFiles()
+	r.words.Set(doc.WordCount(d.Source))
+	if info, e := os.Stat(d.Path); e == nil {
+		r.modTime, r.modSize = info.ModTime(), info.Size()
+	}
+	r.meta.Set(doc.ReadMeta(d.Path))
+	r.gen.Update(func(n int) int { return n + 1 })
+	if keepScroll {
+		r.restoreScroll(y)
+	}
+}
+
+func (r *Reader) OpenDefaultApps() {
+	_ = mygo.Shell.OpenExternal("ms-settings:defaultapps")
+}
+
+func (r *Reader) AssociateMarkdown() {
+	_ = RegisterExplorer()
+}
+
+func (r *Reader) ClearRecent() {
+	if len(r.recent.Peek()) == 0 {
+		return
+	}
+	r.recent.Set([]string{})
+	r.save()
+	if r.refresh != nil {
+		r.refresh()
+	}
+}
+
+func (r *Reader) OpenDialog() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:  r.win,
+			Title:   "打开 Markdown",
+			Filters: []mygo.FileFilter{{Name: "Markdown", Extensions: []string{"md", "markdown", "mdown"}}},
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		path := paths[0]
+		if r.post != nil {
+			r.post(func() { r.Open(path, false) })
+			return
+		}
+		r.Open(path, false)
+	}()
+}
+
+func (r *Reader) OpenFolderDialog() {
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:    r.win,
+			Title:     "打开文件夹",
+			Directory: true,
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		path := paths[0]
+		if r.post != nil {
+			r.post(func() { r.OpenFolder(path) })
+			return
+		}
+		r.OpenFolder(path)
+	}()
+}
+
+func (r *Reader) OpenFind() {
+	r.finding.Set(true)
+	if r.findInput != nil {
+		r.findInput.Focus()
+	}
+}
+
+func (r *Reader) closeFind() {
+	r.finding.Set(false)
+	r.query.Set("")
+	r.match.Set(0)
+	if r.docView.Valid() {
+		r.docView.Focus()
+	}
+}
+
+func (r *Reader) ToggleSidebar() {
+	on := !(r.left.Peek() || r.right.Peek())
+	r.left.Set(on)
+	r.right.Set(on)
+	r.sidebar.Set(on)
+	r.save()
+}
+
+func (r *Reader) windowWidth() float32 {
+	if r.viewW != nil {
+		if w := r.viewW.Peek(); w > 0 {
+			return w
+		}
+	}
+	if r.win != nil {
+		w, _ := r.win.Size()
+		if w > 0 {
+			return float32(w)
+		}
+	}
+	return 0
+}
+
+func (r *Reader) ToggleLeft() {
+	w := r.windowWidth()
+	if w > 0 && w < 720 {
+		r.leftOver.Set(!r.leftOver.Peek())
+		return
+	}
+	r.left.Set(!r.left.Peek())
+	r.leftOver.Set(false)
+	r.sidebar.Set(r.left.Peek() || r.right.Peek())
+	r.save()
+}
+
+func (r *Reader) ToggleRight() {
+	w := r.windowWidth()
+	if w > 0 && w < 960 {
+		r.rightOver.Set(!r.rightOver.Peek())
+		if r.rightOver.Peek() {
+			r.infoTab.Set(false)
+		}
+		return
+	}
+	r.right.Set(!r.right.Peek())
+	r.rightOver.Set(false)
+	r.sidebar.Set(r.left.Peek() || r.right.Peek())
+	r.save()
+}
+
+func (r *Reader) ToggleTheme() {
+	y := r.scroll.Y()
+	r.theme.Set(string(theme.Next(theme.Parse(r.theme.Peek()))))
+	r.gen.Update(func(n int) int { return n + 1 })
+	r.restoreScroll(y)
+	r.applyChrome()
+	r.save()
+}
+
+func (r *Reader) ZoomIn()    { r.setZoom(r.zoom.Peek() * 1.1) }
+func (r *Reader) ZoomOut()   { r.setZoom(r.zoom.Peek() / 1.1) }
+func (r *Reader) ZoomReset() { r.setZoom(1) }
+
+func (r *Reader) setZoom(z float32) {
+	if z < 0.5 {
+		z = 0.5
+	}
+	if z > 3 {
+		z = 3
+	}
+	r.zoom.Set(z)
+	r.zoomHUD.Set(z < 0.995 || z > 1.005)
+	r.save()
+}
+
+func (r *Reader) ToggleHelp() { r.help.Set(!r.help.Peek()) }
+
+func (r *Reader) Back() {
+	if !r.history.CanBack() {
+		return
+	}
+	r.anchor.Set("")
+	r.Open(r.history.Back(), false)
+}
+
+func (r *Reader) Forward() {
+	if !r.history.CanForward() {
+		return
+	}
+	r.anchor.Set("")
+	r.Open(r.history.Forward(), false)
+}
+
+func (r *Reader) Follow(href string) bool {
+	link := doc.Resolve(r.path.Peek(), href)
+	switch link.Kind {
+	case doc.KindAnchor, doc.KindExternal:
+		return false
+	case doc.KindLocalDoc:
+		before := r.path.Peek()
+		r.anchor.Set(link.Anchor)
+		r.Open(link.Path, false)
+		if r.path.Peek() == before && r.errText.Peek() != "" {
+			r.anchor.Set("")
+		}
+		return true
+	default:
+		return true
+	}
+}
+
+func (r *Reader) imageDir() string {
+	if r.dir != "" {
+		return r.dir
+	}
+	return "."
+}
+
+func (r *Reader) spec() theme.Spec {
+	return theme.Of(theme.Parse(r.theme.Get()))
+}
+
+func (r *Reader) save() {
+	if !r.persist {
+		return
+	}
+	SaveSettings(Settings{
+		Theme:      r.theme.Peek(),
+		Zoom:       r.zoom.Peek(),
+		Sidebar:    r.left.Peek() || r.right.Peek(),
+		Left:       r.left.Peek(),
+		Right:      r.right.Peek(),
+		Last:       r.last,
+		LastFolder: r.rootDir,
+		Recent:     r.recent.Peek(),
+	})
+}
+
+func (r *Reader) retitle() {
+	if r.win == nil {
+		return
+	}
+	base := ""
+	if p := r.path.Peek(); p != "" {
+		base = filepath.Base(p)
+	}
+	r.win.SetTitle(brand.WindowTitle(base))
+}
+
+func (r *Reader) applyChrome() {
+	if r.win == nil {
+		return
+	}
+	spec := theme.Of(theme.Parse(r.theme.Peek()))
+	if spec.Name == theme.Dark {
+		mygo.Theme.SetSource(mygo.ThemeDark)
+	} else {
+		mygo.Theme.SetSource(mygo.ThemeLight)
+	}
+	_ = r.win.SetBackgroundColor(spec.Chrome)
+}
+
+func (r *Reader) makeOptions() *mdview.Options {
+	spec := theme.Of(theme.Parse(r.theme.Peek()))
+	dir := r.imageDir()
+	md := *spec.Markdown
+	z := r.zoom.Peek()
+	if z <= 0 {
+		z = 1
+	}
+	md.FontSize = spec.FontSize * z
+	md.LineHeight = theme.LineHeightFor(r.source.Peek())
+	o := &mdview.Options{
+		Theme: &md,
+		OnLink: func(url string) bool {
+			return r.Follow(url)
+		},
+		LoadImage: func(raw string) (ui.ImageSource, error) {
+			return r.images.Load(raw, dir)
+		},
+		Math: func(tex string) {
+			r.showMath(tex, md.FontSize*1.2)
+		},
+		InlineMath: func(tex string, size float32) (mdview.InlineObject, bool) {
+			return r.inlineMath(tex, size)
+		},
+		HTML: func(html string) { r.renderHTML(html) },
+		Anchor: func() string {
+			return r.anchor.Get()
+		},
+		AnchorBlock: func(d *parser.Document, name string) int {
+			return headingAnchorBlock(d, name)
+		},
+		OnLaidOut: func(i int, el ui.Element) {
+			r.headBox[i] = el
+		},
+		Code: map[string]func(*mdview.CodeBlockView){
+			"mermaid": func(b *mdview.CodeBlockView) {
+				ui.Dynamic(func() {
+					if b.Open() {
+						mdview.DefaultCodeBlock(b)
+						return
+					}
+					r.showDiagram(b.Code())
+				})
+			},
+		},
+		Menu: func(m *ui.Menu, selection string) {
+			m.Separator()
+			for _, cmd := range r.commands() {
+				c := cmd
+				m.Item(c.Label).OnClick(c.Run)
+			}
+		},
+	}
+	o.Extensions = parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter
+	o.EnableFrontmatter()
+	return o
+}
+
+func headingPlain(d *parser.Document, i int) string {
+	return parser.PlainText(d.Inlines(i))
+}
+
+func headingAnchorBlock(d *parser.Document, name string) int {
+	if dec, err := url.PathUnescape(name); err == nil {
+		name = dec
+	}
+	name = strings.ToLower(name)
+	seen := map[string]int{}
+	for i := 1; i < d.Len(); i++ {
+		if d.Block(i).Kind != parser.Heading {
+			continue
+		}
+		slug := mdview.Slug(headingPlain(d, i))
+		anchor := slug
+		for _, taken := seen[anchor]; taken; _, taken = seen[anchor] {
+			seen[slug]++
+			anchor = slug + "-" + strconv.Itoa(seen[slug])
+		}
+		seen[anchor] = 0
+		if anchor == name {
+			return i
+		}
+	}
+	return -1
+}

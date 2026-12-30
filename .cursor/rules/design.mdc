@@ -1,0 +1,25 @@
+---
+description: Visual design rules for the Markdown reader
+alwaysApply: true
+---
+
+# Visual design
+
+- Follow the look of Typora 2.0, except where a rule below says otherwise.
+- Never put a one-sided accent bar on a component. This covers alerts, blockquotes, selected sidebar rows, code blocks and toasts.
+- Mark alerts with a tinted background, uniform rounded corners, and a colored icon and title. Any border goes around all four sides.
+- Mark a selected row with a background fill across the whole row.
+
+# Typography
+
+Reference: https://cuvii.dev/notes/zh/typography/. These rules take precedence over Typora 2.0's typography.
+
+- Take every font size from the named scale in `internal/theme`.
+- Limit body text to 40em so the measure scales with the font. Wide tables, diagrams and images may extend past it.
+- Leave clearly more space above a heading than below it. Give larger headings tighter line height.
+- Separate groups with spacing. Avoid decorative dividers; keep thematic breaks the author wrote.
+- Use Inter for Latin text ahead of a CJK sans. Apply negative tracking to Latin text only.
+- Size inline code and inline math to match the visual size of the surrounding text.
+- Add at most 0.25em between Han characters and adjacent Latin letters or digits through layout, without inserting characters.
+- Keep body text left-aligned. Balance heading lines and avoid a lone word on a paragraph's last line.
+- Use tabular figures for numbers that align or change.

@@ -1,0 +1,558 @@
+package reader
+
+import (
+	"strconv"
+	"strings"
+	"unicode"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+
+	"mdreader/internal/mdview"
+)
+
+func (r *Reader) renderHTML(raw string) {
+	nodes, err := html.ParseFragment(strings.NewReader(raw), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
+	if err != nil || len(nodes) == 0 {
+		return
+	}
+	center := false
+	for _, n := range nodes {
+		if n.Type == html.ElementNode && strings.EqualFold(attrOf(n, "align"), "center") {
+			center = true
+		}
+	}
+	gap := r.spec().FontSize * r.zoomOr1()
+	show := func() { r.emitHTML(nodes, center) }
+	if center {
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(gap), s.TextAlign(s.Center)).Children(show)
+		return
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(gap)).Children(show)
+}
+
+func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
+	var md strings.Builder
+	flush := func() {
+		src := strings.TrimSpace(md.String())
+		md.Reset()
+		if src == "" {
+			return
+		}
+		if onlyBreaks(src) {
+			ui.Box().Style(s.Height(r.spec().FontSize * r.zoomOr1() * 0.4))
+			return
+		}
+		o := r.htmlOptions()
+		el := mdview.View(src, o)
+		el.Style(s.Width(s.Fill))
+		if center {
+			el.Style(s.TextAlign(s.Center))
+		}
+	}
+	flushImages := func(imgs []htmlPic) {
+		if len(imgs) == 0 {
+			return
+		}
+		flush()
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+			for _, pic := range imgs {
+				r.showHTMLImage(attrOf(pic.n, "src"), attrOf(pic.n, "alt"), attrOf(pic.n, "width"), true, pic.href)
+			}
+		})
+	}
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n == nil {
+			return
+		}
+		switch n.Type {
+		case html.CommentNode:
+			return
+		case html.TextNode:
+			md.WriteString(escapeMD(collapseHTMLSpace(n.Data)))
+			return
+		case html.ElementNode:
+		default:
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				walk(c)
+			}
+			return
+		}
+		switch strings.ToLower(n.Data) {
+		case "script", "style", "head", "template":
+			return
+		case "img":
+			flush()
+			r.showHTMLImage(attrOf(n, "src"), attrOf(n, "alt"), attrOf(n, "width"), false, "")
+		case "br":
+			md.WriteString("  \n")
+		case "hr":
+			flush()
+			md.WriteString("---\n\n")
+			flush()
+		case "pre":
+			flush()
+			md.WriteString("```\n")
+			md.WriteString(strings.TrimRight(htmlText(n), "\n"))
+			md.WriteString("\n```\n\n")
+			flush()
+		case "blockquote":
+			flush()
+			inner := strings.TrimSpace(htmlMarkdown(n))
+			for _, line := range strings.Split(inner, "\n") {
+				md.WriteString("> ")
+				md.WriteString(line)
+				md.WriteByte('\n')
+			}
+			md.WriteByte('\n')
+			flush()
+		case "p", "div", "section", "article":
+			flush()
+			inner := childNodes(n)
+			centered := center || strings.EqualFold(attrOf(n, "align"), "center")
+			show := func() { r.emitHTML(inner, centered) }
+			if centered {
+				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.TextAlign(s.Center), s.Gap(r.spec().FontSize*r.zoomOr1())).Children(show)
+			} else {
+				show()
+			}
+		case "h1", "h2", "h3", "h4", "h5", "h6":
+			flush()
+			level := int(n.Data[1] - '0')
+			md.WriteString(strings.Repeat("#", level))
+			md.WriteByte(' ')
+			md.WriteString(strings.TrimSpace(htmlInlineFlat(n)))
+			md.WriteString("\n\n")
+			flush()
+		case "table":
+			flush()
+			md.WriteString(htmlTable(n))
+			md.WriteString("\n\n")
+			flush()
+		case "ul", "ol":
+			flush()
+			md.WriteString(htmlList(n, n.Data == "ol"))
+			md.WriteString("\n")
+			flush()
+		default:
+			if pics := inlinePics(n, ""); len(pics) > 0 && onlyImages(n) {
+				flushImages(pics)
+				return
+			}
+			md.WriteString(htmlInline(n))
+		}
+	}
+	var pending []htmlPic
+	flushPending := func() {
+		if len(pending) > 0 {
+			flushImages(pending)
+			pending = nil
+		}
+	}
+	for _, n := range nodes {
+		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "img") {
+			flushPending()
+			flush()
+			r.showHTMLImage(attrOf(n, "src"), attrOf(n, "alt"), attrOf(n, "width"), false, "")
+			continue
+		}
+		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "a") && onlyImages(n) {
+			pending = append(pending, inlinePics(n, attrOf(n, "href"))...)
+			continue
+		}
+		if n.Type == html.TextNode && strings.TrimSpace(n.Data) == "" && len(pending) > 0 {
+			continue
+		}
+		flushPending()
+		walk(n)
+	}
+	flushPending()
+	flush()
+}
+
+func (r *Reader) htmlOptions() *mdview.Options {
+	o := r.makeOptions()
+	o.ShareSelection = true
+	o.Anchor = nil
+	o.OnLaidOut = nil
+	o.HTML = func(html string) { r.renderHTML(html) }
+	return o
+}
+
+func (r *Reader) zoomOr1() float32 {
+	z := r.zoom.Peek()
+	if z <= 0 {
+		return 1
+	}
+	return z
+}
+
+func (r *Reader) showHTMLImage(src, alt, width string, inline bool, href string) {
+	if src == "" {
+		if alt != "" {
+			ui.Text(alt)
+		}
+		return
+	}
+	c := ui.Current()
+	shown := ui.NewSignal[ui.ImageSource](nil)
+	failed := ui.NewSignal(false)
+	dir := r.imageDir()
+	go func() {
+		got, err := r.images.Load(src, dir)
+		c.Post(func() {
+			if err != nil || got == nil {
+				failed.Set(true)
+				return
+			}
+			shown.Set(got)
+		})
+	}()
+	shownSrc := func() ui.ImageSource { return shown.Get() }
+	col := ui.Column().Style(s.Align(s.Center))
+	if !inline {
+		col.Style(s.Width(s.Fill), s.Align(s.Center))
+	}
+	if href != "" {
+		col.Style(s.Cursor(s.CursorPointer)).OnClick(func() { r.openHTMLHref(href) })
+	}
+	col.Children(func() {
+		ui.Show(func() bool { return shown.Get() != nil }, func() {
+			img := ui.Image(shownSrc).Fit(ui.Contain)
+			st := s.Of(s.MaxWidth(s.Percent(100)), s.Radius(6), s.AlignSelf(s.Center))
+			if w, err := strconv.ParseFloat(strings.TrimSuffix(width, "px"), 32); err == nil && w > 0 {
+				st = s.Of(st, s.Width(float32(w)))
+			} else {
+				st = s.Of(st, s.Dynamic(func() s.Attr {
+					if iw, ih := htmlImageSize(shownSrc()); iw > 0 && ih > 0 {
+						return s.Of(s.Height(s.Auto), s.AspectRatio(iw/ih))
+					}
+					return s.Of()
+				}))
+			}
+			img.Style(st)
+			if alt != "" {
+				img.Label(alt)
+			}
+		}, func() {
+			label := alt
+			if label == "" {
+				label = "图片"
+			}
+			ui.Text(func() string {
+				if failed.Get() {
+					return label
+				}
+				return label
+			}).Style(s.TextColor(s.Palette.TextMuted))
+		})
+	})
+}
+
+func htmlImageSize(src ui.ImageSource) (w, h float32) {
+	switch v := src.(type) {
+	case *ui.Bitmap:
+		iw, ih := v.Size()
+		return float32(iw), float32(ih)
+	case *ui.SVG:
+		return v.Size()
+	}
+	return 0, 0
+}
+
+func htmlInline(n *html.Node) string {
+	return htmlInlineMode(n, false)
+}
+
+func htmlInlineFlat(n *html.Node) string {
+	return htmlInlineMode(n, true)
+}
+
+func htmlInlineMode(n *html.Node, flat bool) string {
+	if n.Type == html.TextNode {
+		return escapeMD(collapseHTMLSpace(n.Data))
+	}
+	if n.Type != html.ElementNode {
+		var b strings.Builder
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			b.WriteString(htmlInlineMode(c, flat))
+		}
+		return b.String()
+	}
+	switch strings.ToLower(n.Data) {
+	case "script", "style", "head", "template":
+		return ""
+	case "br":
+		if flat {
+			return " "
+		}
+		return "  \n"
+	}
+	inner := ""
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		inner += htmlInlineMode(c, flat)
+	}
+	switch strings.ToLower(n.Data) {
+	case "b", "strong":
+		return wrapMark("**", inner)
+	case "i", "em":
+		return wrapMark("*", inner)
+	case "code", "kbd", "samp":
+		return "`" + strings.ReplaceAll(htmlText(n), "`", "'") + "`"
+	case "a":
+		href := attrOf(n, "href")
+		label := strings.TrimSpace(inner)
+		if href == "" {
+			return inner
+		}
+		if label == "" {
+			label = href
+		}
+		return "[" + label + "](" + href + ")"
+	case "img":
+		alt := attrOf(n, "alt")
+		src := attrOf(n, "src")
+		if src == "" {
+			return alt
+		}
+		return "![" + alt + "](" + src + ")"
+	case "mark":
+		return "==" + inner + "=="
+	default:
+		return inner
+	}
+}
+
+func htmlMarkdown(n *html.Node) string {
+	if n.Type == html.TextNode {
+		return escapeMD(collapseHTMLSpace(n.Data))
+	}
+	var b strings.Builder
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode {
+			switch strings.ToLower(c.Data) {
+			case "p", "div":
+				b.WriteString(strings.TrimSpace(htmlInline(c)))
+				b.WriteByte('\n')
+				continue
+			}
+		}
+		b.WriteString(htmlInline(c))
+	}
+	return b.String()
+}
+
+func htmlText(n *html.Node) string {
+	if n.Type == html.TextNode {
+		return n.Data
+	}
+	var b strings.Builder
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		b.WriteString(htmlText(c))
+	}
+	return b.String()
+}
+
+func htmlTable(n *html.Node) string {
+	var rows [][]string
+	var walk func(*html.Node)
+	walk = func(cur *html.Node) {
+		if cur.Type == html.ElementNode && cur.Data == "tr" {
+			var cells []string
+			for c := cur.FirstChild; c != nil; c = c.NextSibling {
+				if c.Type == html.ElementNode && (c.Data == "td" || c.Data == "th") {
+					cells = append(cells, strings.TrimSpace(strings.ReplaceAll(htmlInlineFlat(c), "|", "\\|")))
+				}
+			}
+			if len(cells) > 0 {
+				rows = append(rows, cells)
+			}
+			return
+		}
+		for c := cur.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+	if len(rows) == 0 {
+		return htmlText(n)
+	}
+	cols := 0
+	for _, row := range rows {
+		if len(row) > cols {
+			cols = len(row)
+		}
+	}
+	var b strings.Builder
+	writeRow := func(row []string) {
+		b.WriteByte('|')
+		for i := 0; i < cols; i++ {
+			b.WriteByte(' ')
+			if i < len(row) {
+				b.WriteString(row[i])
+			}
+			b.WriteString(" |")
+		}
+		b.WriteByte('\n')
+	}
+	writeRow(rows[0])
+	b.WriteByte('|')
+	for i := 0; i < cols; i++ {
+		b.WriteString(" --- |")
+	}
+	b.WriteByte('\n')
+	for _, row := range rows[1:] {
+		writeRow(row)
+	}
+	return b.String()
+}
+
+func htmlList(n *html.Node, ordered bool) string {
+	var b strings.Builder
+	i := 1
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode || c.Data != "li" {
+			continue
+		}
+		if ordered {
+			b.WriteString(strconv.Itoa(i))
+			b.WriteString(". ")
+		} else {
+			b.WriteString("- ")
+		}
+		b.WriteString(strings.TrimSpace(htmlInline(c)))
+		b.WriteByte('\n')
+		i++
+	}
+	return b.String()
+}
+
+func childNodes(n *html.Node) []*html.Node {
+	var out []*html.Node
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		out = append(out, c)
+	}
+	return out
+}
+
+func attrOf(n *html.Node, name string) string {
+	for _, a := range n.Attr {
+		if strings.EqualFold(a.Key, name) {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+func collapseHTMLSpace(s string) string {
+	var b strings.Builder
+	space := false
+	for _, r := range s {
+		if unicode.IsSpace(r) {
+			if !space {
+				b.WriteByte(' ')
+				space = true
+			}
+			continue
+		}
+		space = false
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func escapeMD(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\\', '`', '*', '_', '{', '}', '[', ']', '(', ')', '#', '+', '-', '.', '!', '|', '<', '>':
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func onlyBreaks(src string) bool {
+	s := strings.TrimSpace(src)
+	s = strings.ReplaceAll(s, "<br>", "")
+	s = strings.ReplaceAll(s, "<br/>", "")
+	s = strings.ReplaceAll(s, "<br />", "")
+	s = strings.ReplaceAll(s, "  \n", "")
+	return strings.TrimSpace(s) == ""
+}
+
+type htmlPic struct {
+	n    *html.Node
+	href string
+}
+
+func inlinePics(n *html.Node, href string) []htmlPic {
+	var out []htmlPic
+	var walk func(*html.Node, string)
+	walk = func(cur *html.Node, link string) {
+		if cur.Type == html.ElementNode && strings.EqualFold(cur.Data, "a") {
+			if h := attrOf(cur, "href"); h != "" {
+				link = h
+			}
+		}
+		if cur.Type == html.ElementNode && strings.EqualFold(cur.Data, "img") {
+			out = append(out, htmlPic{n: cur, href: link})
+			return
+		}
+		for c := cur.FirstChild; c != nil; c = c.NextSibling {
+			walk(c, link)
+		}
+	}
+	walk(n, href)
+	return out
+}
+
+func wrapMark(mark, inner string) string {
+	core := strings.TrimSpace(inner)
+	if core == "" {
+		return inner
+	}
+	lead := inner[:len(inner)-len(strings.TrimLeftFunc(inner, unicode.IsSpace))]
+	trail := inner[len(strings.TrimRightFunc(inner, unicode.IsSpace)):]
+	return lead + mark + core + mark + trail
+}
+
+func (r *Reader) openHTMLHref(href string) {
+	if href == "" {
+		return
+	}
+	if r.Follow(href) {
+		return
+	}
+	if ui.SafeToOpen(href) {
+		ui.Current().OpenURL(href)
+	}
+}
+
+func onlyImages(n *html.Node) bool {
+	if n.Type == html.TextNode {
+		return strings.TrimSpace(n.Data) == ""
+	}
+	if n.Type == html.ElementNode && strings.EqualFold(n.Data, "img") {
+		return true
+	}
+	if n.Type == html.ElementNode {
+		switch strings.ToLower(n.Data) {
+		case "a", "span", "p", "div":
+		default:
+			if n.Data != "img" {
+				// keep walking
+			}
+		}
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if !onlyImages(c) {
+			return false
+		}
+	}
+	return n.Type != html.TextNode || strings.TrimSpace(n.Data) == ""
+}

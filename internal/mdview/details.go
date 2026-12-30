@@ -1,0 +1,344 @@
+package mdview
+
+import (
+	"strings"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
+)
+
+func asciiHasPrefixFold(s, prefix string) bool {
+	if len(s) < len(prefix) {
+		return false
+	}
+	for i := 0; i < len(prefix); i++ {
+		a, b := s[i], prefix[i]
+		if a >= 'A' && a <= 'Z' {
+			a += 'a' - 'A'
+		}
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		if a != b {
+			return false
+		}
+	}
+	return true
+}
+
+func tagNameEnd(s string, i int) bool {
+	if i >= len(s) {
+		return true
+	}
+	c := s[i]
+	return c == '>' || c == '/' || c == ' ' || c == '\t' || c == '\n' || c == '\r'
+}
+
+func detailsOpenAt(src string, i int) bool {
+	if i < 0 || i+8 > len(src) {
+		return false
+	}
+	return asciiHasPrefixFold(src[i:], "<details") && tagNameEnd(src, i+8)
+}
+
+func detailsCloseAt(src string, i int) bool {
+	if i < 0 || i+9 > len(src) {
+		return false
+	}
+	return asciiHasPrefixFold(src[i:], "</details") && tagNameEnd(src, i+9)
+}
+
+func (st *viewState) ensureDetails() {
+	src := st.doc.Source()
+	if st.detAt != nil && st.detSrc == src {
+		return
+	}
+	st.detSrc = src
+	st.detAt = map[int]int{}
+	st.detIn = map[int]bool{}
+	d := st.doc
+	openAt := map[int]int{}
+	for i := 1; i < d.Len(); i++ {
+		b := d.Block(i)
+		if b.Kind == parser.HTMLBlock && detailsOpenAt(src, b.Start) {
+			openAt[b.Start] = i
+		}
+	}
+	type frame struct{ start, block int }
+	var stack []frame
+	for bi := 1; bi < d.Len(); bi++ {
+		blk := d.Block(bi)
+		if blk.Kind != parser.HTMLBlock {
+			continue
+		}
+		for i := blk.Start; i < blk.End && i < len(src); {
+			if detailsOpenAt(src, i) {
+				if b, ok := openAt[i]; ok {
+					stack = append(stack, frame{i, b})
+				} else {
+					stack = append(stack, frame{i, 0})
+				}
+				i += 8
+				continue
+			}
+			if detailsCloseAt(src, i) && len(stack) > 0 {
+				gt := strings.IndexByte(src[i:], '>')
+				if gt < 0 {
+					break
+				}
+				i += gt + 1
+				top := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				if top.block == 0 {
+					continue
+				}
+				end := top.block
+				for j := top.block; j < d.Len(); j++ {
+					if d.Block(j).Start >= i {
+						break
+					}
+					end = j
+				}
+				st.detAt[top.block] = end
+				for j := top.block + 1; j <= end; j++ {
+					st.detIn[j] = true
+				}
+				continue
+			}
+			_, n := utf8.DecodeRuneInString(src[i:])
+			if n < 1 {
+				n = 1
+			}
+			i += n
+		}
+	}
+}
+
+func detailsRange(d *parser.Document, start int) (end int, ok bool) {
+	return scanDetailsRange(d, start)
+}
+
+func scanDetailsRange(d *parser.Document, start int) (end int, ok bool) {
+	src := d.Source()
+	b := d.Block(start)
+	if b.Kind != parser.HTMLBlock || !detailsOpenAt(src, b.Start) {
+		return 0, false
+	}
+	depth := 0
+	i := b.Start
+	parent := b.Parent
+	limit := b.End
+	for j := start; j < d.Block(parent).Next; j = d.Block(j).Next {
+		if d.Block(j).End > limit {
+			limit = d.Block(j).End
+		}
+	}
+	for i < limit {
+		if codeContains(d, i) {
+			i++
+			continue
+		}
+		if detailsOpenAt(src, i) {
+			depth++
+			i += 8
+			continue
+		}
+		if detailsCloseAt(src, i) {
+			depth--
+			gt := strings.IndexByte(src[i:], '>')
+			if gt < 0 {
+				return 0, false
+			}
+			i += gt + 1
+			if depth == 0 {
+				end = start
+				for j := start; j < d.Block(parent).Next; j = d.Block(j).Next {
+					if d.Block(j).Start >= i {
+						break
+					}
+					end = j
+				}
+				return end, true
+			}
+			continue
+		}
+		_, n := utf8.DecodeRuneInString(src[i:])
+		if n < 1 {
+			n = 1
+		}
+		i += n
+	}
+	return 0, false
+}
+
+func codeContains(d *parser.Document, i int) bool {
+	for b := 1; b < d.Len(); b++ {
+		blk := d.Block(b)
+		if blk.Kind == parser.CodeBlock && i >= blk.Start && i < blk.End {
+			return true
+		}
+	}
+	return false
+}
+
+func (st *viewState) insideDetails(parent, j int) bool {
+	st.ensureDetails()
+	_ = parent
+	return st.detIn[j]
+}
+
+func detailsOpenAttr(src string) bool {
+	n := 8
+	if n > len(src) {
+		return false
+	}
+	rest := src[n:]
+	gt := strings.IndexByte(rest, '>')
+	if gt < 0 {
+		return false
+	}
+	attrs := rest[:gt]
+	for i := 0; i < len(attrs); i++ {
+		if asciiHasPrefixFold(attrs[i:], "open") {
+			if i == 0 || attrs[i-1] == ' ' || attrs[i-1] == '\t' || attrs[i-1] == '\n' {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func detailsSummary(src string) (sum, body string) {
+	sum = "详情"
+	a := indexFold(src, "<summary")
+	if a < 0 {
+		if i := strings.IndexByte(src, '>'); i >= 0 {
+			body = strings.TrimSpace(src[i+1:])
+			if j := lastIndexFold(body, "</details>"); j >= 0 {
+				body = strings.TrimSpace(body[:j])
+			}
+		}
+		return sum, body
+	}
+	gt := strings.IndexByte(src[a:], '>')
+	if gt < 0 {
+		return sum, src
+	}
+	inner := a + gt + 1
+	b := indexFold(src[inner:], "</summary>")
+	if b < 0 {
+		return sum, src
+	}
+	sum = strings.TrimSpace(stripSimpleTags(src[inner : inner+b]))
+	if sum == "" {
+		sum = "详情"
+	}
+	body = strings.TrimSpace(src[inner+b+10:])
+	if i := lastIndexFold(body, "</details>"); i >= 0 {
+		body = strings.TrimSpace(body[:i])
+	}
+	return sum, body
+}
+
+func indexFold(s, sub string) int {
+	n := len(sub)
+	for i := 0; i+n <= len(s); i++ {
+		if asciiHasPrefixFold(s[i:], sub) {
+			return i
+		}
+	}
+	return -1
+}
+
+func lastIndexFold(s, sub string) int {
+	n := len(sub)
+	for i := len(s) - n; i >= 0; i-- {
+		if asciiHasPrefixFold(s[i:], sub) {
+			return i
+		}
+	}
+	return -1
+}
+
+func stripSimpleTags(s string) string {
+	var b strings.Builder
+	in := false
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '<':
+			in = true
+		case '>':
+			in = false
+		default:
+			if !in {
+				b.WriteByte(s[i])
+			}
+		}
+	}
+	return b.String()
+}
+
+func (st *viewState) details(c *ui.Context, r *blockRow) {
+	th := &st.th
+	src := st.doc.Source()
+	b := st.doc.Block(r.i)
+	st.ensureDetails()
+	end, ok := st.detAt[r.i]
+	raw := src[b.Start:b.End]
+	if ok {
+		raw = src[b.Start:st.doc.Block(end).End]
+	}
+	sum, body := detailsSummary(raw)
+	if r.number == nil {
+		r.number = ui.NewSignal(0)
+		if detailsOpenAttr(src[b.Start:]) {
+			r.number.Set(1)
+		}
+	}
+	open := func() bool { return r.number.Get() == 1 }
+	ui.Column().Style(style.Width(style.Fill), style.Padding(4, 0), style.Gap(6)).Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Cursor(style.CursorPointer), style.Padding(2, 0)).
+			OnClick(func() {
+				if r.number.Peek() == 1 {
+					r.number.Set(0)
+				} else {
+					r.number.Set(1)
+				}
+			}).
+			Children(func() {
+				ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+					ui.Text(func() string {
+						if open() {
+							return "▾"
+						}
+						return "▸"
+					}).Style(style.TextColor(th.Muted), style.FontSize(th.em(0.9)))
+					ui.Text(sum).Style(style.FontSize(th.FontSize), style.TextColor(th.Text))
+				})
+			})
+		ui.Show(open, func() {
+			if strings.TrimSpace(body) == "" {
+				return
+			}
+			inner := body
+			if !strings.HasSuffix(inner, "\n") {
+				inner += "\n"
+			}
+			View(inner, &Options{
+				Theme:          &st.th,
+				Extensions:     st.o.Extensions,
+				OnLink:         st.o.OnLink,
+				LoadImage:      st.o.LoadImage,
+				Math:           st.o.Math,
+				InlineMath:     st.o.InlineMath,
+				HTML:           st.o.HTML,
+				Code:           st.o.Code,
+				CodeBlock:      st.o.CodeBlock,
+				ShareSelection: true,
+			})
+		})
+	})
+	_ = c
+}
