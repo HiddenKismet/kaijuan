@@ -1,6 +1,7 @@
 package mdview
 
 import (
+	"html"
 	"iter"
 	"slices"
 	"strings"
@@ -41,15 +42,22 @@ func (st *viewState) topHeadings() []Heading {
 	return out
 }
 
-// headingNamed returns the heading whose anchor is name, or -1.
-func (st *viewState) headingNamed(name string) int {
+// HeadingBlock returns the block of the heading whose anchor is name, or -1.
+// name is matched without a leading #, ignoring case. An HTML heading
+// returns the HTML block the reader draws it in.
+func HeadingBlock(d *parser.Document, name string) int {
 	name = strings.ToLower(name)
-	for i, h := range headingAnchors(st.doc) {
+	for i, h := range headingAnchors(d) {
 		if h.Anchor == name {
 			return i
 		}
 	}
 	return -1
+}
+
+// headingNamed returns the heading whose anchor is name, or -1.
+func (st *viewState) headingNamed(name string) int {
+	return HeadingBlock(st.doc, name)
 }
 
 // headingAnchors numbers duplicate anchors in document order, skipping
@@ -59,22 +67,114 @@ func headingAnchors(d *parser.Document) iter.Seq2[int, Heading] {
 		seen := map[string]int{}
 		for i := 1; i < d.Len(); i++ {
 			b := d.Block(i)
-			if b.Kind != parser.Heading {
-				continue
-			}
-			text := headingText(d.Inlines(i))
-			slug := Slug(text)
-			anchor := slug
-			for _, taken := seen[anchor]; taken; _, taken = seen[anchor] {
-				seen[slug]++
-				anchor = slug + "-" + itoa(seen[slug])
-			}
-			seen[anchor] = 0
-			if !yield(i, Heading{Level: b.Level, Text: text, Anchor: anchor, Index: i}) {
-				return
+			switch b.Kind {
+			case parser.Heading:
+				text := headingText(d.Inlines(i))
+				if !yield(i, Heading{Level: b.Level, Text: text, Anchor: takeAnchor(seen, Slug(text)), Index: i}) {
+					return
+				}
+			case parser.HTMLBlock:
+				for _, h := range htmlBlockHeadings(d.Lines(i)) {
+					if !yield(i, Heading{Level: h.level, Text: h.text, Anchor: takeAnchor(seen, Slug(h.text)), Index: i}) {
+						return
+					}
+				}
 			}
 		}
 	}
+}
+
+func takeAnchor(seen map[string]int, slug string) string {
+	anchor := slug
+	for _, taken := seen[anchor]; taken; _, taken = seen[anchor] {
+		seen[slug]++
+		anchor = slug + "-" + itoa(seen[slug])
+	}
+	seen[anchor] = 0
+	return anchor
+}
+
+type htmlHeading struct {
+	level int
+	text  string
+}
+
+// htmlBlockHeadings returns the h1–h6 elements in an HTML block, in order.
+func htmlBlockHeadings(s string) []htmlHeading {
+	var out []htmlHeading
+	for i := 0; i < len(s); {
+		k := strings.IndexByte(s[i:], '<')
+		if k < 0 {
+			break
+		}
+		i += k
+		if strings.HasPrefix(s[i:], "<!--") {
+			end := strings.Index(s[i+4:], "-->")
+			if end < 0 {
+				break
+			}
+			i += 4 + end + 3
+			continue
+		}
+		end := scanHTMLTagEnd(s, i)
+		if end < 0 {
+			break
+		}
+		name, closing, selfClosing := htmlTagName(s[i:end])
+		level := htmlHeadingLevel(name)
+		if closing || selfClosing || level == 0 {
+			i = end
+			continue
+		}
+		text, next := htmlHeadingBody(s, end, name)
+		out = append(out, htmlHeading{level: level, text: text})
+		i = next
+	}
+	return out
+}
+
+func htmlHeadingLevel(name string) int {
+	if len(name) == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6' {
+		return int(name[1] - '0')
+	}
+	return 0
+}
+
+func htmlHeadingBody(s string, i int, name string) (string, int) {
+	var b strings.Builder
+	for i < len(s) {
+		if s[i] != '<' {
+			b.WriteByte(s[i])
+			i++
+			continue
+		}
+		if strings.HasPrefix(s[i:], "<!--") {
+			end := strings.Index(s[i+4:], "-->")
+			if end < 0 {
+				break
+			}
+			i += 4 + end + 3
+			continue
+		}
+		end := scanHTMLTagEnd(s, i)
+		if end < 0 {
+			b.WriteString(s[i:])
+			return htmlVisibleText(b.String()), len(s)
+		}
+		tag, closing, _ := htmlTagName(s[i:end])
+		if closing && tag == name {
+			return htmlVisibleText(b.String()), end
+		}
+		if tag == "br" {
+			b.WriteByte(' ')
+		}
+		i = end
+	}
+	return htmlVisibleText(b.String()), len(s)
+}
+
+func htmlVisibleText(s string) string {
+	return strings.Join(strings.Fields(html.UnescapeString(s)), " ")
 }
 
 // headingText returns the visible plain text of a heading's inlines,
