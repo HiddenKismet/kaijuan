@@ -15,6 +15,7 @@ import (
 )
 
 func (r *Reader) renderHTML(raw string) {
+	raw = keepAngleAutolinks(raw)
 	nodes, err := html.ParseFragment(strings.NewReader(raw), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
 	if err != nil || len(nodes) == 0 {
 		return
@@ -464,6 +465,52 @@ func collapseHTMLSpace(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+func keepAngleAutolinks(raw string) string {
+	var b strings.Builder
+	for i := 0; i < len(raw); {
+		if raw[i] == '<' {
+			if end := strings.IndexByte(raw[i+1:], '>'); end > 0 {
+				inner := raw[i+1 : i+1+end]
+				if angleAutolink(inner) {
+					b.WriteString(inner)
+					i += end + 2
+					continue
+				}
+			}
+		}
+		b.WriteByte(raw[i])
+		i++
+	}
+	return b.String()
+}
+
+func angleAutolink(inner string) bool {
+	if inner == "" || strings.ContainsAny(inner, "<> \t\r\n\"'") {
+		return false
+	}
+	if scheme, rest, ok := strings.Cut(inner, ":"); ok && rest != "" && uriScheme(scheme) {
+		return true
+	}
+	at := strings.IndexByte(inner, '@')
+	return at > 0 && at < len(inner)-1 && !strings.Contains(inner, "/") && strings.Contains(inner[at+1:], ".")
+}
+
+func uriScheme(s string) bool {
+	if len(s) < 2 || len(s) > 32 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+		case i > 0 && (c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func escapeMD(s string) string {
