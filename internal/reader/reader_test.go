@@ -397,6 +397,33 @@ func TestReloadAndThemeKeepScroll(t *testing.T) {
 	}
 }
 
+func TestWatchReportsMissingOpenFile(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.md")
+	if err := os.WriteFile(p, []byte("# Alpha watch\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	r.checkDisk()
+	if r.errText.Peek() == "" {
+		t.Fatal("missing open file left the status empty")
+	}
+	if r.source.Peek() != "# Alpha watch\n" {
+		t.Fatalf("missing file cleared the last content: %q", r.source.Peek())
+	}
+	if err := os.WriteFile(p, []byte("# Alpha watch\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.checkDisk()
+	if r.errText.Peek() != "" {
+		t.Fatalf("restored file kept the error: %q", r.errText.Peek())
+	}
+}
+
 func TestZoomOnceAndHelpEsc(t *testing.T) {
 	r := New(Options{Persist: false})
 	t.Cleanup(r.Close)
