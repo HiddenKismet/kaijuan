@@ -74,6 +74,7 @@ type Reader struct {
 	leftOver  *ui.Signal[bool]
 	rightOver *ui.Signal[bool]
 	foldGen   *ui.Signal[int]
+	findGen   int
 	headMin   int
 	headKids  map[int]bool
 	viewW     *ui.Signal[float32]
@@ -375,6 +376,7 @@ func (r *Reader) Reload(keepScroll bool) {
 		r.modTime, r.modSize = info.ModTime(), info.Size()
 	}
 	r.meta.Set(doc.ReadMeta(d.Path))
+	r.gen.Update(func(n int) int { return n + 1 })
 	if keepScroll {
 		r.restoreScroll(y)
 	}
