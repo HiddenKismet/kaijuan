@@ -745,6 +745,34 @@ func TestWatchAddsNewMarkdownWhileFolderWelcome(t *testing.T) {
 	}
 }
 
+func TestWatchDropsMissingRecentFile(t *testing.T) {
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	dir := t.TempDir()
+	p := filepath.Join(dir, "gone.md")
+	if err := os.WriteFile(p, []byte("# Gone\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: true})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.showWelcome()
+	tt.Frame()
+	if !tt.HasExactText("gone.md") {
+		t.Fatalf("recent list missing gone.md: %q", tt.Texts())
+	}
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+	if tt.HasExactText("gone.md") {
+		t.Fatalf("recent list kept the deleted file: %q", tt.Texts())
+	}
+}
+
 func TestOpenFolderKeepsWelcome(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "readme.md"), []byte("# Readme\n"), 0o644); err != nil {
