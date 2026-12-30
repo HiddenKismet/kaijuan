@@ -15,3 +15,22 @@ func TestHTMLReversedListCountsDown(t *testing.T) {
 		t.Fatalf("default list painted %q before plain: %q", got, texts)
 	}
 }
+
+func TestHTMLListValueJumpKeepsTheGivenNumber(t *testing.T) {
+	tt := openHTMLText(t, "<ol>\n<li>alpha</li>\n<li value=\"9\">beta</li>\n</ol>\n")
+	texts := tt.Texts()
+	if got := markerBefore(texts, "alpha"); got != "1." {
+		t.Fatalf("list painted %q before alpha: %q", got, texts)
+	}
+	if got := markerBefore(texts, "beta"); got != "9." {
+		t.Fatalf("list painted %q before beta: %q", got, texts)
+	}
+}
+
+func TestMarkdownOrderedListRenumbersLaterItems(t *testing.T) {
+	tt := openHTMLText(t, "1. alpha\n3. beta\n")
+	texts := tt.Texts()
+	if got := markerBefore(texts, "beta"); got != "2." {
+		t.Fatalf("markdown list painted %q before beta: %q", got, texts)
+	}
+}
