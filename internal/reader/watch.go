@@ -3,6 +3,7 @@ package reader
 import (
 	"crypto/sha256"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -33,9 +34,17 @@ func (r *Reader) armWatch() {
 }
 
 func (r *Reader) checkDisk() {
+	path := r.path.Peek()
+	if path != "" {
+		if _, err := os.Stat(path); err != nil {
+			if next := r.renamedOpenFile(); next != "" {
+				r.followOpenFile(next)
+			}
+		}
+	}
 	r.rebuildFiles()
 	r.dropMissingRecent()
-	path := r.path.Peek()
+	path = r.path.Peek()
 	if path == "" {
 		return
 	}
@@ -69,6 +78,86 @@ func (r *Reader) checkDisk() {
 	}
 	r.modTime, r.modSize = mod, size
 	r.Reload(true)
+}
+
+func (r *Reader) noteFileID(path string) {
+	info, err := openFileInfo(path)
+	if err != nil {
+		r.fileID = nil
+		return
+	}
+	r.fileID = info
+}
+
+func openFileInfo(path string) (os.FileInfo, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.Stat()
+}
+
+// renamedOpenFile returns the one Markdown file in the open file's folder
+// that is the same file as the one the reader opened, or "".
+func (r *Reader) renamedOpenFile() string {
+	if r.fileID == nil {
+		return ""
+	}
+	dir := filepath.Dir(r.path.Peek())
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	match := ""
+	for _, e := range ents {
+		if e.IsDir() || !isMarkdown(e.Name()) {
+			continue
+		}
+		cand := filepath.Join(dir, e.Name())
+		info, err := openFileInfo(cand)
+		if err != nil || !os.SameFile(r.fileID, info) {
+			continue
+		}
+		if match != "" {
+			return ""
+		}
+		match = cand
+	}
+	return match
+}
+
+func (r *Reader) followOpenFile(next string) {
+	old := r.path.Peek()
+	next = cleanPath(next)
+	if old == "" || next == "" || samePath(old, next) {
+		return
+	}
+	r.history.ReplacePath(old, next)
+	r.path.Set(next)
+	r.dir = filepath.Dir(next)
+	r.last = next
+	if r.persist {
+		r.recent.Set(replaceRecent(r.recent.Peek(), old, next))
+		r.save()
+	}
+	r.errText.Set("")
+	r.retitle()
+	if r.refresh != nil {
+		r.refresh()
+	}
+	r.Reload(true)
+}
+
+func replaceRecent(list []string, old, next string) []string {
+	out := make([]string, len(list))
+	copy(out, list)
+	for i, p := range out {
+		if samePath(p, old) {
+			out[i] = next
+		}
+	}
+	return normalizeRecent(out)
 }
 
 func (r *Reader) noteImageFiles() {

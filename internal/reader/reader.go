@@ -81,6 +81,7 @@ type Reader struct {
 
 	modTime    time.Time
 	modSize    int64
+	fileID     os.FileInfo
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
@@ -320,6 +321,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	if info, e := os.Stat(d.Path); e == nil {
 		r.modTime, r.modSize = info.ModTime(), info.Size()
 	}
+	r.noteFileID(d.Path)
 	r.noteImageFiles()
 	r.meta.Set(doc.ReadMeta(d.Path))
 	r.gen.Update(func(n int) int { return n + 1 })
@@ -366,6 +368,10 @@ func (r *Reader) Reload(keepScroll bool) {
 	}
 	d, err := doc.Load(p)
 	if err != nil {
+		if next := r.renamedOpenFile(); next != "" {
+			r.followOpenFile(next)
+			return
+		}
 		r.errText.Set("无法读取文件：" + err.Error())
 		return
 	}
@@ -380,6 +386,7 @@ func (r *Reader) Reload(keepScroll bool) {
 	if info, e := os.Stat(d.Path); e == nil {
 		r.modTime, r.modSize = info.ModTime(), info.Size()
 	}
+	r.noteFileID(d.Path)
 	r.noteImageFiles()
 	r.meta.Set(doc.ReadMeta(d.Path))
 	r.gen.Update(func(n int) int { return n + 1 })
