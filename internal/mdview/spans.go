@@ -998,6 +998,18 @@ func htmlAnchorNames(tag string) (id, name string, ok bool) {
 	return id, name, true
 }
 
+func htmlElementID(tag string) string {
+	_, closing, _ := htmlTagName(tag)
+	if closing {
+		return ""
+	}
+	id, ok := htmlAttrLookup(tag, "id")
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(id)
+}
+
 // htmlAttr returns the value of attribute name of HTML tag, entities
 // resolved, or "" when it has none.
 func htmlAttr(tag, name string) string {
@@ -1172,8 +1184,12 @@ func htmlBlockHasAnchor(s, target string) bool {
 		if end < 0 {
 			return false
 		}
-		if id, aname, ok := htmlAnchorNames(s[i:end]); ok &&
+		tag := s[i:end]
+		if id, aname, ok := htmlAnchorNames(tag); ok &&
 			(strings.EqualFold(id, target) || strings.EqualFold(aname, target)) {
+			return true
+		}
+		if id := htmlElementID(tag); id != "" && strings.EqualFold(id, target) {
 			return true
 		}
 		i = end
