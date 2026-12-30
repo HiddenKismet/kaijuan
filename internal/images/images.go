@@ -217,10 +217,21 @@ func isUNC(p string) bool {
 	return strings.HasPrefix(s, `\\`) && !strings.HasPrefix(s, `\\?\`) && !strings.HasPrefix(strings.ToLower(s), `\\.\`)
 }
 
+func remoteFileHost(host string) bool {
+	if host == "" {
+		return false
+	}
+	host = strings.ToLower(host)
+	return host != "localhost" && host != "127.0.0.1" && host != "::1" && host != "[::1]"
+}
+
 func fileURLPath(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return "", err
+	}
+	if remoteFileHost(u.Host) {
+		return "", fmt.Errorf("拒绝网络路径")
 	}
 	path := u.Path
 	if runtime.GOOS == "windows" {
