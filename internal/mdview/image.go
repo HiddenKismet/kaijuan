@@ -124,6 +124,10 @@ func imageRefs(in []parser.Inline, from, to int, href string) []imageRef {
 			refs = append(refs, imageRefs(in, k+1, in[k].Next, in[k].Dest)...)
 			continue
 		}
+		if in[k].Kind == parser.Emphasis || in[k].Kind == parser.Strong || in[k].Kind == parser.Strikethrough {
+			refs = append(refs, imageRefs(in, k+1, in[k].Next, href)...)
+			continue
+		}
 		if in[k].Kind == parser.HTML {
 			name, closing, _ := htmlTagName(in[k].Text)
 			if name == "a" {
