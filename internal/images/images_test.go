@@ -76,7 +76,10 @@ func TestLoadWindowsAbsAndFileURL(t *testing.T) {
 	if err != nil || src == nil {
 		t.Fatalf("slash %v %v", src, err)
 	}
-	fileURL := "file:///" + strings.ReplaceAll(path, `\`, `/`)
+	fileURL := "file://" + slash
+	if !strings.HasPrefix(slash, "/") {
+		fileURL = "file:///" + slash
+	}
 	src, err = l.Load(fileURL, "")
 	if err != nil || src == nil {
 		t.Fatalf("file url %s: %v %v", fileURL, src, err)
