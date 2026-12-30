@@ -10,6 +10,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"mdreader/internal/doc"
 	"mdreader/internal/images"
 )
 
@@ -46,6 +47,15 @@ func (r *Reader) checkDisk() {
 	mod := info.ModTime()
 	size := info.Size()
 	if mod.Equal(r.modTime) && size == r.modSize {
+		d, err := doc.Load(path)
+		if err != nil {
+			r.errText.Set("无法读取文件：" + err.Error())
+			return
+		}
+		if d.Source != r.source.Peek() {
+			r.Reload(true)
+			return
+		}
 		if r.imageFilesChanged() {
 			r.noteImageFiles()
 			y := r.scroll.Y()
