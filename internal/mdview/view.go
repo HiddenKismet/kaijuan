@@ -119,6 +119,10 @@ type Options struct {
 	// OnAnchor, when set, receives an anchor this view does not have.
 	// A details body uses it to reach a heading outside that body.
 	OnAnchor func(name string) bool
+	// OnNote, when set, receives a footnote label this view does not open.
+	// A details body uses it to reach the document footnote.
+	OnNote    func(label string) bool
+	hideNotes bool
 	// LoadImage loads the image at url, on a goroutine of its own, for the
 	// views to show; until it has, they show its description. Without
 	// it, images show as their descriptions. FileImages loads files.
@@ -347,9 +351,11 @@ type viewState struct {
 	syncHeadings func()
 	// detAt maps a details HTML block index to the last block of that
 	// group, filled once per source so scans stay linear.
-	detSrc string
-	detAt  map[int]int
-	detIn  map[int]bool
+	detSrc  string
+	detAt   map[int]int
+	detIn   map[int]bool
+	defSrc  string
+	defTail string
 	// fmOpen says the block of front matter is open (EnableFrontmatter).
 	fmOpen *ui.Signal[bool]
 	// fmShown says Block made the front matter, which without
@@ -469,7 +475,7 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	}
 	root.Children(func() {
 		st.blocks(c, st.root)
-		ui.Show(func() bool { return len(st.footnotes.kids.Get()) > 0 }, func() {
+		ui.Show(func() bool { return !st.o.hideNotes && len(st.footnotes.kids.Get()) > 0 }, func() {
 			ui.Column().Style(style.Dynamic(func() style.Attr {
 				st.tick.Get() // as wear changes the size
 				return style.Padding(th.em(1.6), 0, 0, 0)
@@ -1362,6 +1368,14 @@ func sameAttr(a, b style.Attr) bool {
 // openNote opens the footnote that reference row points to, revealing
 // its return link and focusing it.
 func (st *viewState) openNote(ref *pieceRow) {
+	origin := footnoteOrigin{block: ref.block, row: ref, refStart: ref.link.refStart}
+	if st.o.hideNotes {
+		if st.o.OnNote != nil && st.o.OnNote(ref.link.note) {
+			st.clearNestedNotes()
+			st.returnFrom = origin
+		}
+		return
+	}
 	i, ok := st.doc.Footnote(ref.link.note)
 	if !ok {
 		return
@@ -1370,7 +1384,8 @@ func (st *viewState) openNote(ref *pieceRow) {
 	if fn == nil {
 		return
 	}
-	st.returnFrom = footnoteOrigin{block: ref.block, row: ref, refStart: ref.link.refStart}
+	st.clearNestedNotes()
+	st.returnFrom = origin
 	if st.noteReturn.Peek() == fn && fn.backEl.Valid() {
 		fn.backEl.Focus(ui.FocusOptions{PreventScroll: true})
 		fn.backEl.ScrollIntoView(ui.ScrollIntoViewOptions{})
@@ -1380,9 +1395,53 @@ func (st *viewState) openNote(ref *pieceRow) {
 	st.noteReturn.Set(fn)
 }
 
+func (st *viewState) openNoteLabel(label string) bool {
+	if st.o.OnNote != nil && st.o.OnNote(label) {
+		return true
+	}
+	i, ok := st.doc.Footnote(label)
+	if !ok {
+		return false
+	}
+	fn := st.rowOfBlock(st.footnotes, i)
+	if fn == nil {
+		return false
+	}
+	st.clearNestedNotes()
+	st.focusBack = fn
+	st.noteReturn.Set(fn)
+	return true
+}
+
+func (st *viewState) clearNestedNotes() {
+	for _, n := range st.nested {
+		n.st.returnFrom = footnoteOrigin{}
+		n.st.clearNestedNotes()
+	}
+}
+
+func (st *viewState) nestedNoteFrom() *viewState {
+	for _, n := range st.nested {
+		if n.st.returnFrom.block != nil {
+			return n.st
+		}
+		if from := n.st.nestedNoteFrom(); from != nil {
+			return from
+		}
+	}
+	return nil
+}
+
 // returnToRef closes the footnote's return link, scrolls back to the
 // reference that opened it, and restores keyboard focus to that reference.
 func (st *viewState) returnToRef() {
+	if st.returnFrom.block == nil {
+		if from := st.nestedNoteFrom(); from != nil {
+			from.returnToRef()
+			st.clearNoteReturn()
+			return
+		}
+	}
 	origin := st.returnFrom
 	st.returnFrom = footnoteOrigin{}
 	st.focusBack = nil
@@ -1409,6 +1468,7 @@ func (st *viewState) returnToRef() {
 // clearNoteReturn drops the open footnote return link.
 func (st *viewState) clearNoteReturn() {
 	st.returnFrom = footnoteOrigin{}
+	st.clearNestedNotes()
 	st.focusBack = nil
 	if st.noteReturn != nil {
 		st.noteReturn.Set(nil)
@@ -1430,7 +1490,15 @@ func (st *viewState) syncNoteReturn(docChanged, parsed bool) {
 		return
 	}
 	b := st.returnFrom.block
-	if b == nil || b.pass != st.pass || b.i >= st.doc.Len() {
+	if b == nil {
+		from := st.nestedNoteFrom()
+		if from != nil && from.returnFrom.block != nil && from.returnFrom.block.pass == from.pass {
+			return
+		}
+		st.clearNoteReturn()
+		return
+	}
+	if b.pass != st.pass || b.i >= st.doc.Len() {
 		st.clearNoteReturn()
 		return
 	}
