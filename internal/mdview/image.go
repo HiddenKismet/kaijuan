@@ -111,16 +111,17 @@ func imageOf(in []parser.Inline, k int) imageRef {
 	return imageRef{dest: n.Dest, alt: parser.PlainText(in[k+1 : n.Next]), title: n.Title, pending: n.Pending}
 }
 
-// syncImages makes the images of a paragraph of images alone follow it.
-func (st *viewState) syncImages(r *blockRow, j int) {
-	in := st.doc.Inlines(j)
+func imageRefs(in []parser.Inline, from, to int, href string) []imageRef {
 	var refs []imageRef
-	href := ""
-	for k := 0; k < len(in); k = in[k].Next {
+	for k := from; k < to; k = in[k].Next {
 		if in[k].Kind == parser.Image {
 			ref := imageOf(in, k)
 			ref.href = href
 			refs = append(refs, ref)
+			continue
+		}
+		if in[k].Kind == parser.Link {
+			refs = append(refs, imageRefs(in, k+1, in[k].Next, in[k].Dest)...)
 			continue
 		}
 		if in[k].Kind == parser.HTML {
@@ -138,6 +139,13 @@ func (st *viewState) syncImages(r *blockRow, j int) {
 			}
 		}
 	}
+	return refs
+}
+
+// syncImages makes the images of a paragraph of images alone follow it.
+func (st *viewState) syncImages(r *blockRow, j int) {
+	in := st.doc.Inlines(j)
+	refs := imageRefs(in, 0, len(in), "")
 	if r.imgs == nil {
 		r.imgs = ui.NewSignalFunc(refs, slices.Equal)
 		return

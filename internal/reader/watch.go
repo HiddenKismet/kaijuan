@@ -116,10 +116,7 @@ func imageDests(src string) []string {
 			continue
 		}
 		in := d.Inlines(i)
-		for k := 0; k < len(in); k = in[k].Next {
-			if in[k].Next <= k {
-				break
-			}
+		for k := range in {
 			switch in[k].Kind {
 			case parser.Image:
 				if in[k].Dest != "" {
