@@ -669,8 +669,11 @@ func (r *Reader) documentPane() {
 						_ = r.theme.Get()
 						_ = r.zoom.Get()
 						_ = r.line.Get()
+						_ = r.gen.Get()
 						r.headBox = map[int]ui.Element{}
-						if r.opts != nil && r.opts.Theme != nil && r.opts.Theme.LineHeight != r.line.Peek() {
+						lineChanged := r.opts != nil && r.opts.Theme != nil && r.opts.Theme.LineHeight != r.line.Peek()
+						if lineChanged || r.findGen != r.gen.Peek() {
+							r.findGen = r.gen.Peek()
 							r.found = r.newHighlight()
 							r.foundRev.Update(func(n int) int { return n + 1 })
 						}
