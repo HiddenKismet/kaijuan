@@ -266,6 +266,13 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		r.OpenFolder(path)
 		return
 	}
+	if !isMarkdown(path) {
+		r.errText.Set("只能打开 Markdown 文件")
+		if r.path.Peek() == "" && r.source.Peek() == "" {
+			r.setSource("# 无法打开文件\n\n只能打开 Markdown 文件。\n")
+		}
+		return
+	}
 	d, err := doc.Load(path)
 	if err != nil {
 		r.errText.Set("无法读取文件：" + err.Error())
