@@ -516,16 +516,26 @@ func (r *Reader) Back() {
 	if !r.history.CanBack() {
 		return
 	}
-	r.anchor.Set("")
-	r.Open(r.history.Back(), false)
+	r.stepHistory(r.history.Back, r.history.Forward)
 }
 
 func (r *Reader) Forward() {
 	if !r.history.CanForward() {
 		return
 	}
+	r.stepHistory(r.history.Forward, r.history.Back)
+}
+
+func (r *Reader) stepHistory(move, undo func() string) {
+	anchor := r.anchor.Peek()
 	r.anchor.Set("")
-	r.Open(r.history.Forward(), false)
+	target := move()
+	r.Open(target, false)
+	if samePath(r.path.Peek(), target) {
+		return
+	}
+	undo()
+	r.anchor.Set(anchor)
 }
 
 func (r *Reader) Follow(href string) bool {

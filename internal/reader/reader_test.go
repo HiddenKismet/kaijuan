@@ -102,6 +102,45 @@ func TestOpenLocalAndHistory(t *testing.T) {
 	}
 }
 
+func TestBackKeepsHistoryWhenTargetIsMissing(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	b := filepath.Join(dir, "b.md")
+	if err := os.WriteFile(a, []byte("# Alpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# Beta\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	r.Open(b, false)
+	if err := os.Remove(a); err != nil {
+		t.Fatal(err)
+	}
+	r.Back()
+	if !samePath(r.path.Peek(), b) {
+		t.Fatalf("failed back changed the open file: %q", r.path.Peek())
+	}
+	if !samePath(r.history.Current(), b) || !r.history.CanBack() || r.history.CanForward() {
+		t.Fatalf("history moved away from the open file: current=%q back=%v forward=%v", r.history.Current(), r.history.CanBack(), r.history.CanForward())
+	}
+	if err := os.WriteFile(a, []byte("# Alpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.Back()
+	if !samePath(r.path.Peek(), a) {
+		t.Fatalf("back after restore failed: %q", r.path.Peek())
+	}
+	if err := os.Remove(b); err != nil {
+		t.Fatal(err)
+	}
+	r.Forward()
+	if !samePath(r.path.Peek(), a) || !samePath(r.history.Current(), a) || !r.history.CanForward() {
+		t.Fatalf("failed forward moved off the open file: path=%q current=%q forward=%v", r.path.Peek(), r.history.Current(), r.history.CanForward())
+	}
+}
+
 func TestDropAndUnreadable(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "drop.md")
