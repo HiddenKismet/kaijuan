@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
@@ -175,6 +176,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 
 func (r *Reader) htmlOptions() *mdview.Options {
 	o := r.makeOptions()
+	o.Extensions &^= parser.ExtMath | parser.ExtDollarMath
 	o.ShareSelection = true
 	o.Anchor = nil
 	o.OnLaidOut = nil
@@ -466,12 +468,18 @@ func collapseHTMLSpace(s string) string {
 
 func escapeMD(s string) string {
 	var b strings.Builder
+	prev := rune(0)
 	for _, r := range s {
 		switch r {
-		case '\\', '`', '*', '_', '{', '}', '[', ']', '(', ')', '#', '+', '-', '.', '!', '|', '<', '>':
+		case '\\', '`', '*', '_', '{', '}', '[', ']', '(', ')', '#', '+', '-', '!', '|', '<', '>':
 			b.WriteByte('\\')
+		case '.':
+			if prev >= '0' && prev <= '9' {
+				b.WriteByte('\\')
+			}
 		}
 		b.WriteRune(r)
+		prev = r
 	}
 	return b.String()
 }
