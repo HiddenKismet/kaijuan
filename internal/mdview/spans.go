@@ -890,6 +890,9 @@ func itoa(n int) string {
 // nothing.
 func (sb *spanBuilder) inlineHTML(n *parser.Inline, s spanStyle) bool {
 	tag := n.Text
+	if htmlComment(tag) {
+		return true
+	}
 	t, closing, selfClosing := htmlTagName(tag)
 	switch t {
 	case "br":
@@ -955,6 +958,10 @@ func (sb *spanBuilder) inlineHTML(n *parser.Inline, s spanStyle) bool {
 		sb.html = append(sb.html, t)
 	}
 	return true
+}
+
+func htmlComment(tag string) bool {
+	return strings.HasPrefix(tag, "<!--") && strings.HasSuffix(tag, "-->")
 }
 
 // htmlTagName returns the lower-cased tag name of an HTML tag, whether it
@@ -1250,6 +1257,9 @@ func imageOnlyCount(in []parser.Inline, from, to int) (int, bool) {
 			}
 			n += c
 		case parser.HTML:
+			if htmlComment(in[k].Text) {
+				continue
+			}
 			if _, _, ok := htmlImage(in[k].Text); ok {
 				n++
 				continue

@@ -193,6 +193,9 @@ func headingText(in []parser.Inline) string {
 		case parser.FootnoteRef:
 			b.WriteString("[^" + n.Text + "]")
 		case parser.HTML:
+			if htmlComment(n.Text) {
+				continue
+			}
 			t, closing, selfClosing := htmlTagName(n.Text)
 			switch t {
 			case "br":
