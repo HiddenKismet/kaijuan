@@ -176,6 +176,50 @@ func TestDropAndUnreadable(t *testing.T) {
 	}
 }
 
+func TestDropIgnoresNonMarkdown(t *testing.T) {
+	dir := t.TempDir()
+	open := filepath.Join(dir, "open.md")
+	if err := os.WriteFile(open, []byte("# Opened\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	png := filepath.Join(dir, "pic.png")
+	writePNG(t, png, 12, 8)
+	txt := filepath.Join(dir, "note.txt")
+	if err := os.WriteFile(txt, []byte("plain text\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	next := filepath.Join(dir, "next.MD")
+	if err := os.WriteFile(next, []byte("# Next\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: open, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 800, 600)
+	t.Cleanup(tt.Close)
+	if !tt.HasText("Opened") {
+		t.Fatalf("open missing: %q", tt.Texts())
+	}
+	before := r.path.Peek()
+	src := r.source.Peek()
+	tt.DropFiles(ui.Point{X: 400, Y: 300}, png)
+	tt.Advance(50 * time.Millisecond)
+	if r.path.Peek() != before || r.source.Peek() != src || !tt.HasText("Opened") {
+		t.Fatalf("png drop replaced the document: path=%q source=%q texts=%q", r.path.Peek(), r.source.Peek(), tt.Texts())
+	}
+	tt.DropFiles(ui.Point{X: 400, Y: 300}, txt)
+	tt.Advance(50 * time.Millisecond)
+	if r.path.Peek() != before || r.source.Peek() != src || !tt.HasText("Opened") {
+		t.Fatalf("txt drop replaced the document: path=%q source=%q", r.path.Peek(), r.source.Peek())
+	}
+	if !tt.DropFiles(ui.Point{X: 400, Y: 300}, png, next) {
+		t.Fatal("markdown drop rejected")
+	}
+	tt.Advance(50 * time.Millisecond)
+	if !tt.HasText("Next") || r.path.Peek() == before {
+		t.Fatalf("markdown after png not opened: path=%q texts=%q", r.path.Peek(), tt.Texts())
+	}
+}
+
 func TestSettingsStayOutOfUserDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("MDREADER_CONFIG", dir)
