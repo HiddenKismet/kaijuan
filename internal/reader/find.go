@@ -10,6 +10,11 @@ import (
 )
 
 func (r *Reader) findPane() {
+	ui.Watch(func() [3]int { return [3]int{r.foundRev.Get(), r.found.Count(), r.match.Get()} }, func(ni, _ [3]int) {
+		if n, i := ni[1], ni[2]; i >= n && i > 0 || i < 0 {
+			r.match.Set(max(0, min(i, n-1)))
+		}
+	})
 	step := func(d int) {
 		n := r.found.Count()
 		if n <= 0 {
@@ -54,6 +59,7 @@ func (r *Reader) findPane() {
 				return false
 			})
 			ui.Text(func() string {
+				_ = r.foundRev.Get()
 				n := r.found.Count()
 				if r.query.Get() == "" {
 					return ""

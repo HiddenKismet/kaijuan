@@ -28,30 +28,32 @@ type Reader struct {
 	diagram *diagram.Renderer
 	images  *images.Loader
 
-	source  *ui.Signal[string]
-	shown   *ui.Signal[string]
-	path    *ui.Signal[string]
-	errText *ui.Signal[string]
-	theme   *ui.Signal[string]
-	zoom    *ui.Signal[float32]
-	sidebar *ui.Signal[bool]
-	left    *ui.Signal[bool]
-	right   *ui.Signal[bool]
-	infoTab *ui.Signal[bool]
-	zoomHUD *ui.Signal[bool]
-	finding *ui.Signal[bool]
-	query   *ui.Signal[string]
-	match   *ui.Signal[int]
-	help    *ui.Signal[bool]
-	gen     *ui.Signal[int]
-	files   *ui.Signal[[]FileEntry]
-	recent  *ui.Signal[[]string]
-	words   *ui.Signal[int]
-	meta    *ui.Signal[doc.FileMeta]
-	heads   *ui.Signal[[]mdview.Heading]
-	anchor  *ui.Signal[string]
-	section *ui.Signal[string]
-	nav     *ui.Signal[int]
+	source   *ui.Signal[string]
+	shown    *ui.Signal[string]
+	path     *ui.Signal[string]
+	errText  *ui.Signal[string]
+	theme    *ui.Signal[string]
+	zoom     *ui.Signal[float32]
+	line     *ui.Signal[float32]
+	sidebar  *ui.Signal[bool]
+	left     *ui.Signal[bool]
+	right    *ui.Signal[bool]
+	infoTab  *ui.Signal[bool]
+	zoomHUD  *ui.Signal[bool]
+	finding  *ui.Signal[bool]
+	query    *ui.Signal[string]
+	match    *ui.Signal[int]
+	help     *ui.Signal[bool]
+	gen      *ui.Signal[int]
+	foundRev *ui.Signal[int]
+	files    *ui.Signal[[]FileEntry]
+	recent   *ui.Signal[[]string]
+	words    *ui.Signal[int]
+	meta     *ui.Signal[doc.FileMeta]
+	heads    *ui.Signal[[]mdview.Heading]
+	anchor   *ui.Signal[string]
+	section  *ui.Signal[string]
+	nav      *ui.Signal[int]
 
 	history   doc.History
 	opts      *mdview.Options
@@ -119,6 +121,7 @@ func New(o Options) *Reader {
 		errText:   ui.NewSignal(""),
 		theme:     ui.NewSignal(st.Theme),
 		zoom:      ui.NewSignal(st.Zoom),
+		line:      ui.NewSignal(theme.LineHeightFor("")),
 		sidebar:   ui.NewSignal(st.Sidebar),
 		left:      ui.NewSignal(st.Left),
 		right:     ui.NewSignal(st.Right),
@@ -129,6 +132,7 @@ func New(o Options) *Reader {
 		match:     ui.NewSignal(0),
 		help:      ui.NewSignal(false),
 		gen:       ui.NewSignal(0),
+		foundRev:  ui.NewSignal(0),
 		files:     ui.NewSignalFunc([]FileEntry{}, slices.Equal),
 		recent:    ui.NewSignalFunc(ExistingRecent(st.Recent), slices.Equal),
 		words:     ui.NewSignal(0),
@@ -149,15 +153,7 @@ func New(o Options) *Reader {
 		viewW:     ui.NewSignal(float32(0)),
 		expanded:  map[string]bool{},
 	}
-	r.found = &ui.TextHighlight{
-		Terms: func() []string {
-			if !r.finding.Get() {
-				return nil
-			}
-			return []string{r.query.Get()}
-		},
-		Current: func() int { return r.match.Get() },
-	}
+	r.found = r.newHighlight()
 	if o.Path != "" {
 		r.Open(o.Path, false)
 	} else if o.Persist {
@@ -241,10 +237,23 @@ func (r *Reader) emptyWelcome() bool {
 	return r.path.Get() == "" && r.source.Get() == ""
 }
 
+func (r *Reader) newHighlight() *ui.TextHighlight {
+	return &ui.TextHighlight{
+		Terms: func() []string {
+			if !r.finding.Get() {
+				return nil
+			}
+			return []string{r.query.Get()}
+		},
+		Current: func() int { return r.match.Get() },
+	}
+}
+
 func (r *Reader) setSource(src string) {
 	r.source.Set(src)
 	r.shown.Set(src)
 	r.words.Set(doc.WordCount(src))
+	r.line.Set(theme.LineHeightFor(src))
 	r.headBox = map[int]ui.Element{}
 }
 
@@ -356,7 +365,6 @@ func (r *Reader) Reload(keepScroll bool) {
 		r.modTime, r.modSize = info.ModTime(), info.Size()
 	}
 	r.meta.Set(doc.ReadMeta(d.Path))
-	r.gen.Update(func(n int) int { return n + 1 })
 	if keepScroll {
 		r.restoreScroll(y)
 	}
@@ -609,7 +617,6 @@ func (r *Reader) applyChrome() {
 
 func (r *Reader) makeOptions() *mdview.Options {
 	spec := theme.Of(theme.Parse(r.theme.Peek()))
-	dir := r.imageDir()
 	md := *spec.Markdown
 	z := r.zoom.Peek()
 	if z <= 0 {
@@ -623,7 +630,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 			return r.Follow(url)
 		},
 		LoadImage: func(raw string) (ui.ImageSource, error) {
-			return r.images.Load(raw, dir)
+			return r.images.Load(raw, r.imageDir())
 		},
 		Math: func(tex string) {
 			r.showMath(tex, md.FontSize*1.2)
