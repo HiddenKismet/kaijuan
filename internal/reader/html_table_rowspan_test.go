@@ -41,4 +41,12 @@ func TestHTMLTableRowspanKeepsTheNextCellInItsColumn(t *testing.T) {
 	if gotBody != wantBody {
 		t.Fatalf("rowspan body fill %v, plain body fill %v", gotBody, wantBody)
 	}
+	headerRule := tt.Image().RGBAAt(int(one.X), int(one.Y+one.H/2))
+	bodyRule := tt.Image().RGBAAt(int(two.X), int(two.Y+two.H/2))
+	if headerRule != bodyRule {
+		t.Fatalf("rowspan header lost the column rule: header=%v body=%v", headerRule, bodyRule)
+	}
+	if bodyRule == gotBody {
+		t.Fatalf("rowspan body has no column rule: %v", bodyRule)
+	}
 }

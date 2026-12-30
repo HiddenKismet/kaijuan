@@ -381,6 +381,9 @@ func (st *viewState) tableGrid(c *ui.Context, r *blockRow, padX, padY float32, b
 					if row.number.Peek() > 0 {
 						p.Fill(ui.Rect{X: b.X, Y: b.Y, W: b.W, H: 1}, border, 0)
 					}
+					if cell.number.Peek() > 0 {
+						p.Fill(ui.Rect{X: b.X, Y: b.Y, W: 1, H: b.H}, border, 0)
+					}
 				})
 				box.Children(func() {
 					align := style.Start
