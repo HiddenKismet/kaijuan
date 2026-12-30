@@ -2,10 +2,21 @@ package reader
 
 import (
 	"os"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+
+	"mdreader/internal/images"
 )
+
+type imageStamp struct {
+	mod  time.Time
+	size int64
+}
 
 func (r *Reader) armWatch() {
 	c := ui.Current()
@@ -35,6 +46,12 @@ func (r *Reader) checkDisk() {
 	mod := info.ModTime()
 	size := info.Size()
 	if mod.Equal(r.modTime) && size == r.modSize {
+		if r.imageFilesChanged() {
+			r.noteImageFiles()
+			y := r.scroll.Y()
+			r.gen.Update(func(n int) int { return n + 1 })
+			r.restoreScroll(y)
+		}
 		if r.errText.Peek() != "" {
 			r.errText.Set("")
 		}
@@ -42,4 +59,89 @@ func (r *Reader) checkDisk() {
 	}
 	r.modTime, r.modSize = mod, size
 	r.Reload(true)
+}
+
+func (r *Reader) noteImageFiles() {
+	r.imageFiles = r.currentImageFiles()
+}
+
+func (r *Reader) imageFilesChanged() bool {
+	now := r.currentImageFiles()
+	if len(now) != len(r.imageFiles) {
+		return true
+	}
+	for path, stamp := range now {
+		prev, ok := r.imageFiles[path]
+		if !ok || !stamp.mod.Equal(prev.mod) || stamp.size != prev.size {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *Reader) currentImageFiles() map[string]imageStamp {
+	out := map[string]imageStamp{}
+	dir := r.imageDir()
+	for _, dest := range imageDests(r.source.Peek()) {
+		path, ok := images.LocalFile(dest, dir)
+		if !ok {
+			continue
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+		out[path] = imageStamp{mod: info.ModTime(), size: info.Size()}
+	}
+	return out
+}
+
+func imageDests(src string) []string {
+	d := parseDoc(src)
+	var dests []string
+	for i := 1; i < d.Len(); i++ {
+		b := d.Block(i)
+		if b.Kind == parser.HTMLBlock {
+			dests = append(dests, htmlImageDests(d.Lines(i))...)
+			continue
+		}
+		in := d.Inlines(i)
+		for k := 0; k < len(in); k = in[k].Next {
+			if in[k].Next <= k {
+				break
+			}
+			switch in[k].Kind {
+			case parser.Image:
+				if in[k].Dest != "" {
+					dests = append(dests, in[k].Dest)
+				}
+			case parser.HTML:
+				dests = append(dests, htmlImageDests(in[k].Text)...)
+			}
+		}
+	}
+	return dests
+}
+
+func htmlImageDests(raw string) []string {
+	nodes, err := html.ParseFragment(strings.NewReader(raw), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
+	if err != nil {
+		return nil
+	}
+	var dests []string
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "img") {
+			if src := attrOf(n, "src"); src != "" {
+				dests = append(dests, src)
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	for _, n := range nodes {
+		walk(n)
+	}
+	return dests
 }

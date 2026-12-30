@@ -160,6 +160,14 @@ func (l *Loader) load(raw, dir string) (src ui.ImageSource, err error) {
 	return decode(data, path)
 }
 
+func LocalFile(raw, dir string) (string, bool) {
+	path, local, err := localFile(raw, dir)
+	if err != nil || !local {
+		return "", false
+	}
+	return path, true
+}
+
 func localFile(raw, dir string) (string, bool, error) {
 	if isUNC(raw) || isDevice(raw) {
 		return "", false, fmt.Errorf("拒绝网络路径")
