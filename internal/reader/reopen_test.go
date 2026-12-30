@@ -64,3 +64,31 @@ func TestReopenCurrentFileKeepsScroll(t *testing.T) {
 		t.Fatalf("opening another file kept scroll: %v", r.scroll.Y())
 	}
 }
+
+func TestSameFileAnchorStillScrolls(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "long.md")
+	var body strings.Builder
+	body.WriteString("# Top\n\n[go](long.md#later)\n\n")
+	for i := 0; i < 40; i++ {
+		body.WriteString("段落内容，用来撑开滚动。\n\n")
+	}
+	body.WriteString("# Later\n\narrived\n")
+	if err := os.WriteFile(p, []byte(body.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	clickLink(t, tt, "go")
+	tt.Frame()
+	tt.Frame()
+	if r.scroll.Y() <= 0 {
+		t.Fatalf("same-file anchor did not scroll: %v", r.scroll.Y())
+	}
+	if !tt.HasText("arrived") {
+		t.Fatalf("anchor target missing: %q", tt.Texts())
+	}
+}
