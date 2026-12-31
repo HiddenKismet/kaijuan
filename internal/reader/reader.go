@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	viewer     *ui.Signal[viewerState]
 }
 
 type Options struct {
@@ -155,6 +156,7 @@ func New(o Options) *Reader {
 		headKids:  map[int]bool{},
 		viewW:     ui.NewSignal(float32(0)),
 		expanded:  map[string]bool{},
+		viewer:    ui.NewSignal(viewerState{}),
 	}
 	r.found = r.newHighlight()
 	if o.Path != "" {
@@ -262,6 +264,7 @@ func (r *Reader) setSource(src string) {
 }
 
 func (r *Reader) Open(path string, keepScroll bool) {
+	r.closeViewer()
 	path = filepath.Clean(path)
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
@@ -546,9 +549,9 @@ func (r *Reader) ToggleTheme() {
 	r.save()
 }
 
-func (r *Reader) ZoomIn()    { r.setZoom(r.zoom.Peek() * 1.1) }
-func (r *Reader) ZoomOut()   { r.setZoom(r.zoom.Peek() / 1.1) }
-func (r *Reader) ZoomReset() { r.setZoom(1) }
+func (r *Reader) ZoomIn()    { if r.zoomViewer(1.1) { return }; r.setZoom(r.zoom.Peek() * 1.1) }
+func (r *Reader) ZoomOut()   { if r.zoomViewer(1 / 1.1) { return }; r.setZoom(r.zoom.Peek() / 1.1) }
+func (r *Reader) ZoomReset() { if r.viewerOpen() { r.resetViewer(); return }; r.setZoom(1) }
 
 func (r *Reader) setZoom(z float32) {
 	if z < 0.5 {
@@ -693,6 +696,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 		LoadImage: func(raw string) (ui.ImageSource, error) {
 			return r.images.Load(raw, r.imageDir())
 		},
+		OnImage: r.openViewerImage,
 		Math: func(tex string) {
 			r.showMath(tex, md.FontSize*1.2)
 		},

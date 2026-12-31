@@ -58,6 +58,7 @@ func (r *Reader) View() {
 			}
 		}).
 		OnScroll(func(ev ui.ScrollEvent) bool {
+			if r.viewerTakesScroll(ev) { return true }
 			if ev.Mods&ui.Cmd == 0 && ev.Mods&ui.Ctrl == 0 {
 				return false
 			}
@@ -109,6 +110,7 @@ func (r *Reader) View() {
 				})
 			})
 			ui.Dialog(r.help, r.helpPane)
+			r.viewerLayer()
 			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 				ui.Show(r.showLeft, r.filesPane)
 				ui.Show(r.showLeft, func() {
@@ -809,6 +811,7 @@ func (r *Reader) inlineMath(tex string, size float32) (mdview.InlineObject, bool
 func (r *Reader) showDiagram(src string) {
 	spec := r.spec()
 	col := ui.Column().Style(s.Width(s.Fill), s.Align(s.Center))
+	r.armDiagramTap(col, src)
 	size := col.Size()
 	col.Children(func() {
 		ui.Dynamic(func() {
