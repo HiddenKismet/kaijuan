@@ -387,7 +387,11 @@ func (r *Reader) readPreview(link doc.Link) (body, title string, ok bool) {
 	}
 	src := d.Source
 	if len(src) > previewLimit {
-		src = src[:previewLimit]
+		cut := previewLimit
+		for cut > 0 && !utf8.RuneStart(src[cut]) {
+			cut--
+		}
+		src = src[:cut]
 	}
 	if link.Anchor != "" {
 		src = previewSection(src, link.Anchor)

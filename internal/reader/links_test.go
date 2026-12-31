@@ -200,9 +200,7 @@ func TestHoverPreviewLocalAndFootnote(t *testing.T) {
 	if !tt.HasText("preview-start-of-b") {
 		t.Fatalf("local preview missing: %q", tt.Texts())
 	}
-	if err := os.MkdirAll("/opt/cursor/artifacts", 0o755); err == nil {
-		saveShot(t, tt, "/opt/cursor/artifacts/links-preview.png")
-	}
+	saveShot(t, tt, filepath.Join(t.TempDir(), "links-preview.png"))
 	tt.MoveTo(ui.Point{X: 20, Y: 20})
 	tt.Advance(200 * time.Millisecond)
 	if err := tt.Hover("[1]"); err != nil {
@@ -330,9 +328,7 @@ func TestBacklinksInInfoPane(t *testing.T) {
 	if !tt.HasText("反向链接") || !tt.HasText("b.md") || !tt.HasText("c.md") {
 		t.Fatalf("backlinks missing: %q", tt.Texts())
 	}
-	if err := os.MkdirAll("/opt/cursor/artifacts", 0o755); err == nil {
-		saveShot(t, tt, "/opt/cursor/artifacts/links-backlinks.png")
-	}
+	saveShot(t, tt, filepath.Join(t.TempDir(), "links-backlinks.png"))
 	clickLink(t, tt, "b.md")
 	if !tt.HasText("Beta") {
 		t.Fatalf("backlink did not open: %q", tt.Texts())
