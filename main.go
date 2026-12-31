@@ -67,9 +67,11 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			{Role: mygo.RoleCopy},
 			{Role: mygo.RoleSelectAll},
 			item(cmds["find"]),
+			item(cmds["bookmark"]),
 		}},
 		{Label: "查看", Submenu: []*mygo.MenuItem{
 			item(cmds["sidebar"]),
+			{Label: "书签", Click: func(*mygo.MenuItem, *mygo.Window) { r.ShowMarks() }},
 			item(cmds["theme"]),
 			mygo.Separator(),
 			item(cmds["zoom-in"]),

@@ -162,6 +162,7 @@ func (r *Reader) retargetMissingRoot() {
 		r.save()
 	}
 	r.setRoot(next)
+	r.rebaseMarks(rebase)
 	if r.refresh != nil {
 		r.refresh()
 	}
@@ -258,6 +259,7 @@ func (r *Reader) followOpenFile(next string) {
 		return
 	}
 	r.history.ReplacePath(old, next)
+	r.renameMarks(old, next)
 	r.path.Set(next)
 	r.dir = filepath.Dir(next)
 	if r.expanded == nil {

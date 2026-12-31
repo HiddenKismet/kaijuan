@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	marks      *bookmarkState
 }
 
 type Options struct {
@@ -157,6 +158,7 @@ func New(o Options) *Reader {
 		expanded:  map[string]bool{},
 	}
 	r.found = r.newHighlight()
+	r.initMarks()
 	if o.Path != "" {
 		r.Open(o.Path, false)
 	} else if o.Persist {
@@ -193,6 +195,7 @@ func (r *Reader) RecentFiles() []string {
 func (r *Reader) Close() {
 	r.closed = true
 	r.save()
+	r.saveMarks()
 }
 
 func (r *Reader) Attach(win *mygo.Window, post func(func())) {
@@ -259,6 +262,7 @@ func (r *Reader) setSource(src string) {
 	r.words.Set(doc.WordCount(src))
 	r.line.Set(theme.LineHeightFor(src))
 	r.headBox = map[int]ui.Element{}
+	r.rematchMarks()
 }
 
 func (r *Reader) Open(path string, keepScroll bool) {
@@ -708,6 +712,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 		},
 		OnLaidOut: func(i int, el ui.Element) {
 			r.headBox[i] = el
+			r.noteMarkBlock(i, el)
 		},
 		Code: map[string]func(*mdview.CodeBlockView){
 			"mermaid": func(b *mdview.CodeBlockView) {
@@ -720,13 +725,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 				})
 			},
 		},
-		Menu: func(m *ui.Menu, selection string) {
-			m.Separator()
-			for _, cmd := range r.commands() {
-				c := cmd
-				m.Item(c.Label).OnClick(c.Run)
-			}
-		},
+		Menu: func(m *ui.Menu, selection string) { r.fillDocMenu(m, selection) },
 	}
 	o.Extensions = parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter
 	o.EnableFrontmatter()

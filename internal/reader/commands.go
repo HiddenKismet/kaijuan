@@ -35,6 +35,7 @@ func commandTable() []commandMeta {
 		{ID: "back", Label: "后退", Shortcut: "Alt+Left", Mods: ui.Alt, Key: ui.KeyLeft},
 		{ID: "forward", Label: "前进", Shortcut: "Alt+Right", Mods: ui.Alt, Key: ui.KeyRight},
 		{ID: "help", Label: "快捷键", Shortcut: "F1", Mods: 0, Key: ui.KeyF1},
+		{ID: "bookmark", Label: "添加书签", Shortcut: "Ctrl+Shift+D", Mods: ui.Cmd | ui.Shift, Key: ui.KeyD},
 	}
 }
 
@@ -56,6 +57,7 @@ func (r *Reader) commands() []Command {
 		"back":         r.Back,
 		"forward":      r.Forward,
 		"help":         r.ToggleHelp,
+		"bookmark":     r.addParagraphBookmark,
 	}
 	var out []Command
 	for _, m := range commandTable() {
