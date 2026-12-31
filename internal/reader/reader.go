@@ -221,6 +221,7 @@ func (r *Reader) showWelcome() {
 }
 
 func (r *Reader) rebuildFiles() {
+	r.retargetMarks()
 	if r.rootDir == "" {
 		r.files.Set(nil)
 		return

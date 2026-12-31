@@ -37,8 +37,10 @@ type markFile struct {
 
 type markHit struct {
 	block int
+	laid  int
 	start int
 	end   int
+	occ   int
 	ok    bool
 }
 
@@ -48,13 +50,15 @@ type bookmarkState struct {
 	boxes   map[int]ui.Element
 	rev     *ui.Signal[int]
 	tab     *ui.Signal[bool]
-	painted map[int]ui.Element
+	painted map[string]ui.Element
+	ids     map[string]os.FileInfo
 	next    int
 	pending string
 }
 
 type docSpan struct {
 	block      int
+	laid       int
 	kind       parser.Kind
 	start, end int
 	text       string
@@ -67,10 +71,12 @@ type docText struct {
 
 func (r *Reader) initMarks() {
 	r.marks = &bookmarkState{
-		hits:  map[string]markHit{},
-		boxes: map[int]ui.Element{},
-		rev:   ui.NewSignal(0),
-		tab:   ui.NewSignal(false),
+		hits:    map[string]markHit{},
+		boxes:   map[int]ui.Element{},
+		rev:     ui.NewSignal(0),
+		tab:     ui.NewSignal(false),
+		painted: map[string]ui.Element{},
+		ids:     map[string]os.FileInfo{},
 	}
 	if r.persist {
 		r.marks.all = loadMarks()
@@ -94,47 +100,80 @@ func (r *Reader) noteMarkBlock(i int, el ui.Element) {
 		r.marks.boxes = map[int]ui.Element{}
 	}
 	r.marks.boxes[i] = el
-	r.paintMarkBlock(i, el)
+	r.syncMarkPaint()
 }
 
-func (r *Reader) paintMarkBlock(block int, el ui.Element) {
-	if r.marks == nil || !el.Valid() {
+func (r *Reader) syncMarkPaint() {
+	if r.marks == nil {
 		return
 	}
 	if r.marks.painted == nil {
-		r.marks.painted = map[int]ui.Element{}
+		r.marks.painted = map[string]ui.Element{}
 	}
-	if prev, ok := r.marks.painted[block]; ok && prev == el {
-		return
-	}
-	r.marks.painted[block] = el
-	el.HighlightText(&ui.TextHighlight{
-		Terms:   func() []string { return r.markTermsForBlock(block) },
-		Current: func() int { return -1 },
-		Color:   s.RGBA(72, 187, 120, 0.38),
-	})
-}
-
-func (r *Reader) markTermsForBlock(block int) []string {
-	if r.marks == nil {
-		return nil
-	}
-	_ = r.marks.rev.Get()
-	path := r.path.Get()
-	var terms []string
-	seen := map[string]bool{}
+	path := r.path.Peek()
+	green := s.RGBA(72, 187, 120, 0.38)
 	for _, m := range r.marks.all {
 		if m.Kind != markLine || !samePath(m.Path, path) {
 			continue
 		}
 		hit := r.marks.hits[m.ID]
-		if !hit.ok || hit.block != block || m.Quote == "" || seen[m.Quote] {
+		if !hit.ok {
 			continue
 		}
-		seen[m.Quote] = true
-		terms = append(terms, m.Quote)
+		el, ok := r.marks.boxes[hit.laid]
+		if !ok || !el.Valid() {
+			continue
+		}
+		if prev, seen := r.marks.painted[m.ID]; seen && prev == el {
+			continue
+		}
+		r.marks.painted[m.ID] = el
+		id := m.ID
+		host := el
+		el.HighlightText(&ui.TextHighlight{
+			Terms:        func() []string { return r.markPaintTerm(id, host) },
+			Current:      func() int { return r.markPaintCurrent(id, host) },
+			Color:        s.RGBA(0, 0, 0, 0),
+			CurrentColor: green,
+		})
 	}
-	return terms
+}
+
+func (r *Reader) markPaintTerm(id string, el ui.Element) []string {
+	if r.marks == nil {
+		return nil
+	}
+	_ = r.marks.rev.Get()
+	hit, ok := r.marks.hits[id]
+	if !ok || !hit.ok {
+		return nil
+	}
+	box, found := r.marks.boxes[hit.laid]
+	if !found || box != el {
+		return nil
+	}
+	for _, m := range r.marks.all {
+		if m.ID == id && m.Quote != "" {
+			return []string{m.Quote}
+		}
+	}
+	return nil
+}
+
+func (r *Reader) markPaintCurrent(id string, el ui.Element) int {
+	if r.marks == nil {
+		return -1
+	}
+	_ = r.marks.rev.Get()
+	hit, ok := r.marks.hits[id]
+	if !ok || !hit.ok {
+		return -1
+	}
+	box, found := r.marks.boxes[hit.laid]
+	if !found || box != el {
+		return -1
+	}
+	return hit.occ
 }
 
 func (r *Reader) rematchMarks() {
@@ -165,6 +204,7 @@ func (r *Reader) rematchMarks() {
 		}
 		r.marks.hits[m.ID] = locateMark(doc, m)
 	}
+	r.syncMarkPaint()
 	r.bumpMarks()
 }
 
@@ -240,6 +280,9 @@ func (r *Reader) highlightSelection() {
 	if !ok {
 		return
 	}
+	if got := string([]rune(doc.hay)[start:end]); got != quote {
+		quote = got
+	}
 	prefix, suffix := contextAround(doc.hay, start, end)
 	if r.existingMark(markLine, quote, prefix, suffix) != "" {
 		return
@@ -259,6 +302,14 @@ func (r *Reader) locateSelectedQuote(doc docText, quote string) (int, int, bool)
 	if !ok {
 		return 0, 0, false
 	}
+	if r.md != nil {
+		parts := r.md.SelectedTexts()
+		if len(parts) > 0 {
+			if start, end, found := locateSelectedInSpan(span, parts[0], quote); found {
+				return start, end, true
+			}
+		}
+	}
 	local, _, found := locateQuote(span.text, quote, "", "")
 	if !found {
 		local, _, found = locateQuote(span.text, collapseSpace(quote), "", "")
@@ -271,6 +322,63 @@ func (r *Reader) locateSelectedQuote(doc docText, quote string) (int, int, bool)
 	return start, start + utf8.RuneCountInString(quote), true
 }
 
+func locateSelectedInSpan(span docSpan, part ui.SelectedText, quote string) (int, int, bool) {
+	nth, ok := selectedOccurrence(part, quote)
+	if !ok {
+		return 0, 0, false
+	}
+	hits := quoteHits(span.text, quote)
+	if nth < 0 || nth >= len(hits) {
+		return 0, 0, false
+	}
+	local := hits[nth]
+	return span.start + local, span.start + local + utf8.RuneCountInString(quote), true
+}
+
+func selectedOccurrence(part ui.SelectedText, quote string) (int, bool) {
+	hits := quoteHits(part.Text, quote)
+	if len(hits) == 0 {
+		quote = collapseSpace(quote)
+		hits = quoteHits(collapseSpace(part.Text), quote)
+	}
+	if len(hits) == 0 {
+		return 0, false
+	}
+	nth := 0
+	for i, h := range hits {
+		if h <= part.Start {
+			nth = i
+		}
+		if h == part.Start {
+			return i, true
+		}
+	}
+	return nth, true
+}
+
+func quoteHits(hay, quote string) []int {
+	if quote == "" {
+		return nil
+	}
+	hits := indexAll([]rune(hay), []rune(quote))
+	if len(hits) > 0 {
+		return hits
+	}
+	normHay, index := collapseIndex(hay)
+	normQuote := collapseSpace(quote)
+	if normQuote == "" {
+		return nil
+	}
+	nhits := indexAll([]rune(normHay), []rune(normQuote))
+	out := make([]int, 0, len(nhits))
+	for _, h := range nhits {
+		if h >= 0 && h < len(index) {
+			out = append(out, index[h])
+		}
+	}
+	return out
+}
+
 func (r *Reader) selectedSpan(doc docText) (docSpan, bool) {
 	if r.md == nil || r.marks == nil {
 		return docSpan{}, false
@@ -279,10 +387,25 @@ func (r *Reader) selectedSpan(doc docText) (docSpan, bool) {
 	if len(parts) == 0 || !parts[0].Element.Valid() {
 		return docSpan{}, false
 	}
+	part := collapseSpace(parts[0].Text)
+	var matched []docSpan
+	for _, span := range doc.spans {
+		text := collapseSpace(span.text)
+		if text == part || strings.Contains(text, part) || strings.Contains(part, text) {
+			matched = append(matched, span)
+		}
+	}
+	if len(matched) == 1 {
+		return matched[0], true
+	}
 	sel := parts[0].Element.Bounds()
 	mid := sel.Y + sel.H/2
-	for _, span := range doc.spans {
-		el, ok := r.marks.boxes[span.block]
+	pick := matched
+	if len(pick) == 0 {
+		pick = doc.spans
+	}
+	for _, span := range pick {
+		el, ok := r.marks.boxes[span.laid]
 		if !ok || !el.Valid() {
 			continue
 		}
@@ -354,7 +477,11 @@ func (r *Reader) jumpMark(id string) {
 	if !ok || !hit.ok {
 		return
 	}
-	el, found := r.marks.boxes[hit.block]
+	laid := hit.laid
+	if laid == 0 {
+		laid = hit.block
+	}
+	el, found := r.marks.boxes[laid]
 	if !found || !el.Valid() {
 		return
 	}
@@ -396,7 +523,7 @@ func (r *Reader) visibleParagraph(doc docText, paragraphsOnly bool) (docSpan, bo
 		if paragraphsOnly && span.kind == parser.Heading {
 			continue
 		}
-		el, ok := r.marks.boxes[span.block]
+		el, ok := r.marks.boxes[span.laid]
 		if !ok || !el.Valid() {
 			continue
 		}
@@ -583,6 +710,155 @@ func (r *Reader) renameMarks(old, next string) {
 	}
 }
 
+func (r *Reader) retargetMarks() {
+	if r.marks == nil || len(r.marks.all) == 0 {
+		return
+	}
+	if r.marks.ids == nil {
+		r.marks.ids = map[string]os.FileInfo{}
+	}
+	missing := map[string]bool{}
+	for _, m := range r.marks.all {
+		path := cleanPath(m.Path)
+		if info, err := os.Stat(path); err == nil {
+			r.marks.ids[path] = info
+			continue
+		}
+		missing[path] = true
+	}
+	if len(missing) == 0 {
+		return
+	}
+	files := r.markedMarkdownFiles()
+	changed := false
+	for old := range missing {
+		next := r.locateMarkedFile(old, files)
+		if next == "" || samePath(next, old) {
+			continue
+		}
+		for i, m := range r.marks.all {
+			if samePath(m.Path, old) {
+				r.marks.all[i].Path = next
+				changed = true
+			}
+		}
+		if info, err := os.Stat(next); err == nil {
+			r.marks.ids[next] = info
+		}
+		delete(r.marks.ids, old)
+	}
+	if changed {
+		r.rematchMarks()
+		r.saveMarks()
+	}
+}
+
+func (r *Reader) locateMarkedFile(old string, files []string) string {
+	if id := r.marks.ids[old]; id != nil {
+		match := ""
+		for _, path := range files {
+			info, err := os.Stat(path)
+			if err != nil || !os.SameFile(id, info) {
+				continue
+			}
+			if match != "" && !samePath(match, path) {
+				return ""
+			}
+			match = path
+		}
+		if match != "" {
+			return match
+		}
+	}
+	var marks []Mark
+	for _, m := range r.marks.all {
+		if samePath(m.Path, old) {
+			marks = append(marks, m)
+		}
+	}
+	if len(marks) == 0 {
+		return ""
+	}
+	match := ""
+	for _, path := range files {
+		if _, err := os.Stat(path); err != nil {
+			continue
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		doc := extractDoc(string(src))
+		ok := true
+		for _, m := range marks {
+			if hit := locateMark(doc, m); !hit.ok {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			continue
+		}
+		if match != "" && !samePath(match, path) {
+			return ""
+		}
+		match = path
+	}
+	return match
+}
+
+func (r *Reader) markedMarkdownFiles() []string {
+	roots := []string{}
+	if r.rootDir != "" {
+		roots = append(roots, r.rootDir)
+	}
+	seenRoot := map[string]bool{}
+	for _, m := range r.marks.all {
+		dir := filepath.Dir(cleanPath(m.Path))
+		if dir != "" && dir != "." {
+			roots = append(roots, dir)
+			if parent := filepath.Dir(dir); parent != dir {
+				roots = append(roots, parent)
+			}
+		}
+	}
+	var out []string
+	seen := map[string]bool{}
+	var walk func(string)
+	walk = func(dir string) {
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		for _, e := range ents {
+			if strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			full := cleanPath(filepath.Join(dir, e.Name()))
+			if e.IsDir() {
+				walk(full)
+				continue
+			}
+			if !isMarkdown(e.Name()) || seen[full] {
+				continue
+			}
+			seen[full] = true
+			out = append(out, full)
+		}
+	}
+	for _, root := range roots {
+		root = cleanPath(root)
+		if root == "" || seenRoot[root] {
+			continue
+		}
+		seenRoot[root] = true
+		if isDir(root) {
+			walk(root)
+		}
+	}
+	return out
+}
+
 func (r *Reader) rebaseMarks(rebase func(string) string) {
 	if r.marks == nil || rebase == nil {
 		return
@@ -692,7 +968,7 @@ func extractDoc(src string) docText {
 		start := utf8.RuneCountInString(hay.String())
 		hay.WriteString(text)
 		end := utf8.RuneCountInString(hay.String())
-		spans = append(spans, docSpan{block: i, kind: d.Block(i).Kind, start: start, end: end, text: text})
+		spans = append(spans, docSpan{block: i, laid: laidBlock(d, i), kind: d.Block(i).Kind, start: start, end: end, text: text})
 	}
 	return docText{hay: hay.String(), spans: spans}
 }
@@ -704,9 +980,26 @@ func blockPlain(d *parser.Document, i int) string {
 		return strings.TrimSpace(inlinePlain(d.Inlines(i)))
 	case parser.CodeBlock, parser.MathBlock:
 		return strings.TrimSpace(d.Lines(i))
+	case parser.HTMLBlock:
+		return htmlBlockPlain(d.Lines(i))
 	default:
 		return ""
 	}
+}
+
+func laidBlock(d *parser.Document, i int) int {
+	for i > 0 && i < d.Len() {
+		k := d.Block(i).Kind
+		if k != parser.TableCell && k != parser.TableRow {
+			return i
+		}
+		p := d.Block(i).Parent
+		if p <= 0 || p == i {
+			return i
+		}
+		i = p
+	}
+	return i
 }
 
 func inlinePlain(in []parser.Inline) string {
@@ -733,7 +1026,27 @@ func locateMark(doc docText, m Mark) markHit {
 	if !found {
 		return markHit{start: start, end: end, ok: true}
 	}
-	return markHit{block: span.block, start: start, end: end, ok: true}
+	return markHit{block: span.block, laid: span.laid, start: start, end: end, occ: quoteOccurrence(doc, span, m.Quote, start), ok: true}
+}
+
+func quoteOccurrence(doc docText, span docSpan, quote string, start int) int {
+	n := 0
+	for _, other := range doc.spans {
+		if other.laid != span.laid {
+			continue
+		}
+		if other.block == span.block {
+			local := start - span.start
+			for _, h := range quoteHits(span.text, quote) {
+				if h < local {
+					n++
+				}
+			}
+			return n
+		}
+		n += len(quoteHits(other.text, quote))
+	}
+	return n
 }
 
 func locateQuote(hay, quote, prefix, suffix string) (int, int, bool) {

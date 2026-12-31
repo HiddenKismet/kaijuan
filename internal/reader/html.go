@@ -431,6 +431,21 @@ func htmlText(n *html.Node) string {
 	return b.String()
 }
 
+func htmlBlockPlain(raw string) string {
+	nodes, err := html.ParseFragment(strings.NewReader(raw), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
+	if err != nil || len(nodes) == 0 {
+		return strings.TrimSpace(raw)
+	}
+	var parts []string
+	for _, n := range nodes {
+		text := strings.TrimSpace(collapseHTMLSpace(htmlText(n)))
+		if text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
 func htmlTable(n *html.Node) (string, [][]int, [][]int) {
 	type htmlCell struct {
 		text             string
