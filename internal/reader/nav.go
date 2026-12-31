@@ -294,14 +294,6 @@ func (r *Reader) capturePlace() doc.Place {
 	return doc.Place{Anchor: cur.Anchor, Offset: (top - hy) / z}
 }
 
-func (r *Reader) applyPlace(p doc.Place) {
-	r.spots.hold = true
-	r.spots.pending = &p
-	if r.post != nil {
-		r.post(func() { r.navApplyPending() })
-	}
-}
-
 func (r *Reader) placeY(p doc.Place) (float32, bool) {
 	z := r.zoomOr1()
 	if p.Anchor == "" {
@@ -322,7 +314,7 @@ func (r *Reader) placeY(p doc.Place) (float32, bool) {
 		headingDocY := r.scroll.Y() + (el.Bounds().Y - top)
 		return headingDocY + p.Offset*z, true
 	}
-	if r.md != nil && r.md.ScrollToAnchor(p.Anchor) {
+	if r.md != nil {
 		return 0, false
 	}
 	return p.Offset * z, true

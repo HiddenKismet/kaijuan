@@ -304,7 +304,7 @@ func TestNavScreenshotRestoredPlace(t *testing.T) {
 	r, tt, _ := openNavDoc(t, false, longNavDoc("Shot", ""))
 	r.scroll.ScrollTo(0, 420)
 	settleNav(tt)
-	out := "/opt/cursor/artifacts/nav-reading-place.png"
+	out := filepath.Join(t.TempDir(), "nav-reading-place.png")
 	f, err := os.Create(out)
 	if err != nil {
 		t.Fatal(err)

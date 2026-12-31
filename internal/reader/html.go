@@ -258,6 +258,8 @@ func (r *Reader) showHTMLImage(src, alt, width string, inline bool, href string)
 	}
 	if href != "" {
 		col.Style(s.Cursor(s.CursorPointer)).OnClick(func() { r.openHTMLHref(href) })
+	} else {
+		col.Style(s.Cursor(s.CursorPointer)).OnClick(func() { r.openViewerImage(src, alt) })
 	}
 	col.Children(func() {
 		ui.Show(func() bool { return shown.Get() != nil }, func() {
