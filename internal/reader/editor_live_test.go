@@ -2,6 +2,7 @@ package reader
 
 import (
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -75,15 +76,25 @@ func TestLivePreviewHidesAndRevealsMarkers(t *testing.T) {
 }
 
 func TestLivePreviewHeadingStyles(t *testing.T) {
-	src := "# H1\n## H2\n### H3\n"
+	src := "# H1\n## H2\n### H3\n#### H4\n##### H5\n###### H6\n"
 	spec := theme.Of(theme.Light)
-	data := buildLivePreview(src, 99, spec, 1, liveHooks{})
-	if len(data.styles) != 3 {
-		t.Fatalf("expected 3 heading styles, got %d: %+v", len(data.styles), data.styles)
+	const zoom float32 = 1.25
+	data := buildLivePreview(src, 99, spec, zoom, liveHooks{})
+	if len(data.styles) != 6 {
+		t.Fatalf("expected 6 heading styles, got %d: %+v", len(data.styles), data.styles)
 	}
-	if !(data.styles[0].Font.Size > data.styles[1].Font.Size && data.styles[1].Font.Size > data.styles[2].Font.Size) {
-		t.Fatalf("expected descending heading sizes, got %v > %v > %v",
-			data.styles[0].Font.Size, data.styles[1].Font.Size, data.styles[2].Font.Size)
+	want := []float32{
+		theme.SizeH1 * zoom,
+		theme.SizeH2 * zoom,
+		theme.SizeH3 * zoom,
+		theme.SizeH4 * zoom,
+		theme.SizeH5 * zoom,
+		theme.SizeH6 * zoom,
+	}
+	for i, w := range want {
+		if data.styles[i].Font.Size != w {
+			t.Fatalf("H%d size = %v, want %v", i+1, data.styles[i].Font.Size, w)
+		}
 	}
 }
 
@@ -169,5 +180,70 @@ func TestLivePreviewRichDocBoundsAndOrder(t *testing.T) {
 				lastBlock = bl.Line
 			}
 		}
+	}
+}
+
+func TestLivePreviewThematicBreakInteractive(t *testing.T) {
+	src := "Intro\n\n---\n\nAfter\n"
+	spec := theme.Of(theme.Light)
+	jumped := -1
+	data := buildLivePreview(src, 0, spec, 1, liveHooks{
+		jumpLine: func(line int) { jumped = line },
+	})
+	if len(data.blocks) != 1 {
+		t.Fatalf("expected 1 block for thematic break, got %d", len(data.blocks))
+	}
+	bl := data.blocks[0]
+	if !bl.Interactive {
+		t.Fatalf("expected thematic break block to be Interactive")
+	}
+	if bl.Line != 2 {
+		t.Fatalf("expected thematic break on line 2, got %d", bl.Line)
+	}
+	_ = jumped
+	// Render block via ui.Tester and click it to verify jumpLine(2) fires.
+	tt := ui.NewTester(func() {
+		bl.Content(ui.Box(), bl)
+	}, 200, 60)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	tt.ClickAt(ui.Point{X: 50, Y: 10})
+	tt.Frame()
+	if jumped != 2 {
+		t.Fatalf("expected clicking thematic break to jump to line 2, got %d", jumped)
+	}
+}
+
+func TestLiveImageCacheDeduplicatesLoads(t *testing.T) {
+	cache := newLiveImageCache()
+	var calls atomic.Int32
+	gate := make(chan struct{})
+	done := make(chan bool, 2)
+
+	fetch := func(dest, dir string) (ui.ImageSource, error) {
+		calls.Add(1)
+		<-gate
+		return nil, nil
+	}
+
+	started1 := cache.load("pic.png", "/tmp", fetch, func(_ ui.ImageSource, failed bool) { done <- failed })
+	started2 := cache.load("pic.png", "/tmp", fetch, func(_ ui.ImageSource, failed bool) { done <- failed })
+	if !started1 || started2 {
+		t.Fatalf("expected only first call to start load: started1=%v started2=%v", started1, started2)
+	}
+	close(gate)
+	<-done
+	<-done
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("expected 1 fetch call while in-flight, got %d", got)
+	}
+
+	var cachedCalled bool
+	started3 := cache.load("pic.png", "/tmp", fetch, func(_ ui.ImageSource, _ bool) { cachedCalled = true })
+	if started3 || !cachedCalled {
+		t.Fatalf("expected cached hit without new fetch: started3=%v cachedCalled=%v", started3, cachedCalled)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("expected cached hit to keep fetch count at 1, got %d", got)
 	}
 }

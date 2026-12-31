@@ -52,6 +52,7 @@ type editSession struct {
 
 	st      *editor.State
 	live    *livePreviewState
+	liveImgs *liveImageCache
 	disk    doc.Disk
 	saved   string
 	ownHash [32]byte
