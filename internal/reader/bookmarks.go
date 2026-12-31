@@ -140,6 +140,17 @@ func (r *Reader) rematchMarks() {
 		r.bumpMarks()
 		return
 	}
+	has := false
+	for _, m := range r.marks.all {
+		if samePath(m.Path, path) {
+			has = true
+			break
+		}
+	}
+	if !has {
+		r.bumpMarks()
+		return
+	}
 	doc := extractDoc(r.source.Peek())
 	for _, m := range r.marks.all {
 		if !samePath(m.Path, path) {

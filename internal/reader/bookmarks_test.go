@@ -93,10 +93,14 @@ func TestHighlightFromMenuAndFindStillCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("划线"); err != nil {
-		r.highlightSelection()
+	if err := tt.ChooseMenuItem("划线"); err != nil {
+		t.Fatalf("划线 missing from menu %v: %v", tt.Menu(), err)
 	}
 	tt.Frame()
+	marks := r.currentMarks()
+	if len(marks) != 1 || marks[0].Kind != markLine || marks[0].Quote != "把这段文字划出来。" {
+		t.Fatalf("highlight missing: %+v", marks)
+	}
 	if err := tt.Click("书签"); err != nil {
 		t.Fatal(err)
 	}
