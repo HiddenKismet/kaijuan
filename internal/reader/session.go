@@ -1,0 +1,112 @@
+package reader
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+
+	"mdreader/internal/doc"
+)
+
+type Mode uint8
+
+const (
+	ModeRead Mode = iota
+	ModeSource
+	ModeEdit
+	ModeSplit
+)
+
+type phase uint8
+
+const (
+	phaseShow phase = iota
+	phaseLeave
+	phaseConflict
+	phaseCompare
+	phaseRecover
+)
+
+type leaveAct uint8
+
+const (
+	leaveNone leaveAct = iota
+	leaveOpen
+	leaveBack
+	leaveForward
+	leaveFollow
+	leaveNew
+	leaveClose
+	leaveFolder
+)
+
+type draft struct {
+	Path     string `json:"path"`
+	Source   string `json:"source"`
+	Encoding string `json:"encoding"`
+	BOM      bool   `json:"bom"`
+}
+
+type editSession struct {
+	mode     Mode
+	phase    phase
+	untitled bool
+
+	st      *editor.State
+	disk    doc.Disk
+	saved   string
+	ownHash [32]byte
+	diskRaw [32]byte
+
+	pending   func()
+	leave     leaveAct
+	leavePath string
+	leaveKeep bool
+	leaveHref string
+
+	drafts       []draft
+	draft        draft
+	diskText     string
+	diskGone     bool
+	diskGoneKept bool
+	extraBind    []editor.Binding
+	extraCmd     []Command
+	previewSrc   string
+	previewGen   int
+	syncing      bool
+	focusEdit    bool
+	allowClose   bool
+	autosave     bool
+	encErr       string
+	pickSaveAs   func() (string, bool)
+
+	tick          *ui.Signal[int]
+	pane          *ui.Signal[int]
+	preview       *ui.Signal[int]
+	promptOpen    *ui.Signal[bool]
+	conflictOpen  *ui.Signal[bool]
+	compareOpen   *ui.Signal[bool]
+	recoverOpen   *ui.Signal[bool]
+	previewScroll *ui.ScrollState
+	edView        ui.Element
+}
+
+func (m Mode) editing() bool {
+	return m == ModeEdit || m == ModeSplit
+}
+
+func (m Mode) showsEditor() bool {
+	return m == ModeSource || m == ModeEdit || m == ModeSplit
+}
+
+func (m Mode) String() string {
+	switch m {
+	case ModeSource:
+		return "source"
+	case ModeEdit:
+		return "edit"
+	case ModeSplit:
+		return "split"
+	default:
+		return "read"
+	}
+}

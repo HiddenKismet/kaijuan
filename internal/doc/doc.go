@@ -3,7 +3,6 @@ package doc
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -27,15 +26,8 @@ type Document struct {
 }
 
 func Load(path string) (Document, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return Document{}, err
-	}
-	src, enc, err := Decode(raw)
-	if err != nil {
-		return Document{}, fmt.Errorf("%s: %w", path, err)
-	}
-	return Document{Path: path, Source: src, Encoding: enc}, nil
+	d, _, err := LoadDisk(path)
+	return d, err
 }
 
 func Decode(raw []byte) (string, Encoding, error) {
