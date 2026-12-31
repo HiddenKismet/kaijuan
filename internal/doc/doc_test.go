@@ -108,6 +108,27 @@ func TestHistory(t *testing.T) {
 	}
 }
 
+func TestHistoryPlace(t *testing.T) {
+	var h History
+	h.Push("a.md")
+	h.SetPlace(Place{Anchor: "top", Offset: 12})
+	h.SetScroll(40)
+	h.PushAt("a.md", Place{Anchor: "later", Offset: 0})
+	if !h.CanBack() || h.Current() != "a.md" || h.Place().Anchor != "later" {
+		t.Fatalf("same-path jump: current=%q place=%+v back=%v", h.Current(), h.Place(), h.CanBack())
+	}
+	if h.Back() != "a.md" || h.Place().Anchor != "top" || h.Scroll() != 40 {
+		t.Fatalf("back place=%+v scroll=%v", h.Place(), h.Scroll())
+	}
+	if h.Forward() != "a.md" || h.Place().Anchor != "later" {
+		t.Fatalf("forward place=%+v", h.Place())
+	}
+	h.PushAt("a.md", Place{Anchor: "later", Offset: 1})
+	if h.CanForward() || h.Place().Anchor != "later" {
+		t.Fatalf("near place created a visit: %+v", h.Place())
+	}
+}
+
 func TestLoadFile(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "n.md")

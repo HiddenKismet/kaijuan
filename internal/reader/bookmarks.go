@@ -332,7 +332,15 @@ func locateSelectedInSpan(span docSpan, part ui.SelectedText, quote string) (int
 		return 0, 0, false
 	}
 	local := hits[nth]
-	return span.start + local, span.start + local + utf8.RuneCountInString(quote), true
+	start := span.start + local
+	end := start + utf8.RuneCountInString(quote)
+	if end > span.end {
+		end = span.end
+	}
+	if start < span.start || start >= end {
+		return 0, 0, false
+	}
+	return start, end, true
 }
 
 func selectedOccurrence(part ui.SelectedText, quote string) (int, bool) {
@@ -664,16 +672,8 @@ func (r *Reader) markRow(m Mark) {
 		})
 }
 
-func (r *Reader) fillDocMenu(m *ui.Menu, selection string) {
-	m.Separator()
+func (r *Reader) fillMarkDocMenu(m *ui.Menu, selection string) {
 	r.addMarkMenu(m, selection)
-	for _, cmd := range r.commands() {
-		c := cmd
-		if c.ID == "bookmark" {
-			continue
-		}
-		m.Item(c.Label).OnClick(c.Run)
-	}
 	m.Item("添加书签").Trailing("Ctrl+Shift+D").OnClick(r.addParagraphBookmark)
 }
 
@@ -809,18 +809,23 @@ func (r *Reader) locateMarkedFile(old string, files []string) string {
 
 func (r *Reader) markedMarkdownFiles() []string {
 	roots := []string{}
-	if r.rootDir != "" {
-		roots = append(roots, r.rootDir)
-	}
 	seenRoot := map[string]bool{}
-	for _, m := range r.marks.all {
-		dir := filepath.Dir(cleanPath(m.Path))
-		if dir != "" && dir != "." {
-			roots = append(roots, dir)
-			if parent := filepath.Dir(dir); parent != dir {
-				roots = append(roots, parent)
-			}
+	addRoot := func(dir string) {
+		dir = cleanPath(dir)
+		if dir == "" || dir == "." || seenRoot[dir] {
+			return
 		}
+		if r.rootDir != "" && !samePath(dir, r.rootDir) && insideRoot(r.rootDir, dir) {
+			return
+		}
+		seenRoot[dir] = true
+		roots = append(roots, dir)
+	}
+	if r.rootDir != "" {
+		addRoot(r.rootDir)
+	}
+	for _, m := range r.marks.all {
+		addRoot(filepath.Dir(cleanPath(m.Path)))
 	}
 	var out []string
 	seen := map[string]bool{}
@@ -847,11 +852,6 @@ func (r *Reader) markedMarkdownFiles() []string {
 		}
 	}
 	for _, root := range roots {
-		root = cleanPath(root)
-		if root == "" || seenRoot[root] {
-			continue
-		}
-		seenRoot[root] = true
 		if isDir(root) {
 			walk(root)
 		}
@@ -905,6 +905,7 @@ func loadMarks() []Mark {
 		return nil
 	}
 	var out []Mark
+	nextID := nextMarkID(file.Marks)
 	for _, m := range file.Marks {
 		m.Path = cleanPath(m.Path)
 		m.Quote = strings.TrimSpace(m.Quote)
@@ -915,7 +916,8 @@ func loadMarks() []Mark {
 			m.Kind = markBookmark
 		}
 		if m.ID == "" {
-			m.ID = "m" + strconv.Itoa(len(out)+1)
+			nextID++
+			m.ID = "m" + strconv.Itoa(nextID)
 		}
 		out = append(out, m)
 	}
@@ -936,9 +938,12 @@ func saveMarks(marks []Mark) {
 	}
 	tmp := filepath.Join(dir, "bookmarks.json.tmp")
 	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		_ = os.Remove(tmp)
 		return
 	}
-	_ = os.Rename(tmp, filepath.Join(dir, "bookmarks.json"))
+	if err := os.Rename(tmp, filepath.Join(dir, "bookmarks.json")); err != nil {
+		_ = os.Remove(tmp)
+	}
 }
 
 func nextMarkID(marks []Mark) int {
@@ -957,6 +962,7 @@ func extractDoc(src string) docText {
 	d := parseDoc(src)
 	var hay strings.Builder
 	var spans []docSpan
+	pos := 0
 	for i := 1; i < d.Len(); i++ {
 		text := blockPlain(d, i)
 		if text == "" {
@@ -964,10 +970,12 @@ func extractDoc(src string) docText {
 		}
 		if hay.Len() > 0 {
 			hay.WriteByte('\n')
+			pos++
 		}
-		start := utf8.RuneCountInString(hay.String())
+		start := pos
 		hay.WriteString(text)
-		end := utf8.RuneCountInString(hay.String())
+		pos += utf8.RuneCountInString(text)
+		end := pos
 		spans = append(spans, docSpan{block: i, laid: laidBlock(d, i), kind: d.Block(i).Kind, start: start, end: end, text: text})
 	}
 	return docText{hay: hay.String(), spans: spans}

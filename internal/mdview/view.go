@@ -110,6 +110,11 @@ type Options struct {
 	// CodeLink, when set, makes code within text a link where it returns
 	// one: a chat links `src/app.go:12` to the file it names.
 	CodeLink func(code string) (dest string, ok bool)
+	// WikiLink, when set, makes [[target]], [[target|alias]] and
+	// [[target#heading]] links. raw is the text inside the brackets. It
+	// returns the destination and the label to show, or false to leave
+	// the brackets as text. Code spans and fenced blocks stay text.
+	WikiLink func(raw string) (dest, label string, ok bool)
 	// Anchor, when set, is the anchor the view scrolls to, with or
 	// without its "#": the block AnchorBlock finds, the heading of that
 	// slug, as Slug makes it, or an HTML anchor (<a id="…"> or
@@ -138,6 +143,9 @@ type Options struct {
 	// views to show; until it has, they show its description. Without
 	// it, images show as their descriptions. FileImages loads files.
 	LoadImage func(url string) (ui.ImageSource, error)
+	// OnImage, when set, receives a click on a standalone image that is
+	// not inside a link. dest is the image address and alt its description.
+	OnImage func(dest, alt string)
 
 	// CodeBlock, when set, makes code blocks in place of DefaultCodeBlock,
 	// which it can call to wrap it; Code makes the code blocks of the
@@ -1063,6 +1071,7 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) bool {
 	if sb.resolvers != 0 {
 		sb.resolve = st.o.resolveInline
 	}
+	sb.wiki = st.o.WikiLink
 	sb.lines = st.o.PreserveLineBreaks
 	if st.checkedTask(j) {
 		base.strike = true

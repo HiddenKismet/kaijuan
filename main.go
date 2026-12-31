@@ -68,28 +68,35 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			{Role: mygo.RoleSelectAll},
 			item(cmds["find"]),
 			item(cmds["bookmark"]),
+			item(cmds["quick-open"]),
+			item(cmds["folder-search"]),
 		}},
-		{Label: "查看", Submenu: []*mygo.MenuItem{
-			item(cmds["sidebar"]),
-			{Label: "书签", Click: func(*mygo.MenuItem, *mygo.Window) { r.ShowMarks() }},
-			item(cmds["theme"]),
-			mygo.Separator(),
-			item(cmds["zoom-in"]),
-			item(cmds["zoom-out"]),
-			item(cmds["zoom-reset"]),
-		}},
-		{Label: "转到", Submenu: []*mygo.MenuItem{
+		{Label: "查看", Submenu: viewMenu(r, item, cmds)},
+		{Label: "转到", Submenu: append([]*mygo.MenuItem{
+			item(cmds["quick-open"]),
 			item(cmds["back"]),
 			item(cmds["forward"]),
-		}},
+		}, reader.FilesGotoItems(r)...)},
 		{Label: "帮助", Submenu: []*mygo.MenuItem{
 			item(cmds["help"]),
 		}},
 	})
 }
 
+func viewMenu(r *reader.Reader, item func(reader.Command) *mygo.MenuItem, cmds map[string]reader.Command) []*mygo.MenuItem {
+	items := []*mygo.MenuItem{
+		item(cmds["sidebar"]),
+		{Label: "书签", Click: func(*mygo.MenuItem, *mygo.Window) { r.ShowMarks() }},
+		item(cmds["theme"]),
+	}
+	items = append(items, reader.AppearanceNativeItems(r, item)...)
+	items = append(items, mygo.Separator(), item(cmds["zoom-in"]), item(cmds["zoom-out"]), item(cmds["zoom-reset"]), mygo.Separator())
+	return append(items, reader.FilesViewItems(r)...)
+}
+
 func fileMenu(r *reader.Reader, open, openFolder *mygo.MenuItem) []*mygo.MenuItem {
 	items := []*mygo.MenuItem{open, openFolder}
+	items = append(items, r.ExportMenuItems()...)
 	items = append(items, &mygo.MenuItem{Label: "关联 Markdown 文件", Click: func(*mygo.MenuItem, *mygo.Window) { r.AssociateMarkdown() }})
 	for _, c := range r.ExportedCommands() {
 		if c.ID != "default-apps" {
