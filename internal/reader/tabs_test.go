@@ -27,12 +27,16 @@ func TestPlainClickKeepsOneTab(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.showTabBar() {
 		t.Fatal("tab bar shown for one tab")
 	}
 	if err := tt.Click("b.md"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), b) || !tt.HasText("Beta tab") {
 		t.Fatalf("plain click did not navigate: path=%q texts=%q", r.path.Peek(), tt.Texts())
@@ -62,6 +66,8 @@ func TestCtrlClickAndMiddleClickOpenTab(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 
 	row, ok := tt.Find("b.md")
 	if !ok {
@@ -70,6 +76,8 @@ func TestCtrlClickAndMiddleClickOpenTab(t *testing.T) {
 	tt.HoldModifiers(ui.Cmd)
 	tt.ClickAt(row.Center())
 	tt.HoldModifiers(0)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), b) || !tt.HasText("Beta tab") {
 		t.Fatalf("ctrl-click did not open b: path=%q texts=%q", r.path.Peek(), tt.Texts())
@@ -87,6 +95,8 @@ func TestCtrlClickAndMiddleClickOpenTab(t *testing.T) {
 	}
 	tt.PressButton(row.Center(), 2, 1)
 	tt.ReleaseButton(row.Center(), 2)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), c) || len(r.tabs.items) != 3 {
 		t.Fatalf("middle click tabs=%d path=%q texts=%q", len(r.tabs.items), r.path.Peek(), tt.Texts())
@@ -109,6 +119,8 @@ func TestCtrlClickLinkOpensTab(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	link, ok := tt.Find("next")
 	if !ok {
 		t.Fatalf("link missing: %q", tt.Texts())
@@ -117,12 +129,16 @@ func TestCtrlClickLinkOpensTab(t *testing.T) {
 	tt.ClickAt(ui.Point{X: link.X + 8, Y: link.Y + link.H/2})
 	tt.HoldModifiers(0)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !samePath(r.path.Peek(), b) || len(r.tabs.items) != 2 {
 		t.Fatalf("ctrl-click link tabs=%d path=%q texts=%q", len(r.tabs.items), r.path.Peek(), tt.Texts())
 	}
 	if err := tt.Click("a.md"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), a) {
 		t.Fatalf("plain link path lost after tab click: %q", r.path.Peek())
@@ -145,13 +161,19 @@ func TestFileMenuOpensTab(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.RightClick("b.md"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.ChooseMenuItem("在新标签页打开"); err != nil {
 		t.Fatalf("menu item missing: %v menu=%q texts=%q", err, tt.Menu(), tt.Texts())
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), b) || len(r.tabs.items) != 2 {
 		t.Fatalf("menu did not open tab: tabs=%d path=%q", len(r.tabs.items), r.path.Peek())
@@ -204,6 +226,8 @@ func TestTabKeepsHistoryAndScroll(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.Open(b, false)
 	tt.Frame()
 	if !r.history.CanBack() {
@@ -212,10 +236,14 @@ func TestTabKeepsHistoryAndScroll(t *testing.T) {
 	r.scroll.ScrollTo(0, 0)
 	r.OpenInNewTab(c)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.history.CanBack() {
 		t.Fatal("new tab inherited history")
 	}
 	r.switchTab(0)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), b) {
 		t.Fatalf("switch path %q", r.path.Peek())
@@ -228,9 +256,13 @@ func TestTabKeepsHistoryAndScroll(t *testing.T) {
 	}
 	r.Back()
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !samePath(r.path.Peek(), a) {
 		t.Fatalf("back path %q", r.path.Peek())
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	r.scroll.ScrollTo(0, 400)
 	tt.Frame()
@@ -239,6 +271,8 @@ func TestTabKeepsHistoryAndScroll(t *testing.T) {
 		t.Fatalf("did not scroll: %v", y)
 	}
 	r.switchTab(1)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	r.switchTab(0)
 	tt.Frame()
@@ -264,12 +298,16 @@ func TestTabShortcutsAndTheme(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	before := r.theme.Peek()
 	tt.Key(ui.Cmd, ui.KeyT)
 	if r.theme.Peek() == before {
 		t.Fatal("Ctrl+T no longer switches theme")
 	}
 	tt.Key(ui.Cmd, ui.KeyTab)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), a) {
 		t.Fatalf("Ctrl+Tab path %q", r.path.Peek())
@@ -279,10 +317,14 @@ func TestTabShortcutsAndTheme(t *testing.T) {
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyTab)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !samePath(r.path.Peek(), b) {
 		t.Fatalf("Ctrl+Shift+Tab path %q", r.path.Peek())
 	}
 	tt.Key(ui.Cmd, ui.KeyW)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), a) || len(r.tabs.items) != 1 || r.showTabBar() {
 		t.Fatalf("Ctrl+W tabs=%d path=%q bar=%v", len(r.tabs.items), r.path.Peek(), r.showTabBar())
@@ -290,6 +332,8 @@ func TestTabShortcutsAndTheme(t *testing.T) {
 	if err := tt.Click("菜单"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if err := tt.Click("关闭标签页"); err != nil {
 		if err2 := tt.ChooseMenuItem("关闭标签页"); err2 != nil {
@@ -324,6 +368,8 @@ func TestRestoreTabsOnRestart(t *testing.T) {
 	tt := ui.NewTester(got.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	got.ShowRead()
 	tt.Frame()
 	if !got.showTabBar() || !tt.HasText("a.md") || !tt.HasText("Beta tab") {
 		t.Fatalf("restored bar missing: %q", tt.Texts())
@@ -378,6 +424,8 @@ func TestTabsScreenshot(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("alpha.md") || !tt.HasText("beta.md") || !tt.HasText("Beta tab") {
 		t.Fatalf("screenshot state: %q", tt.Texts())
@@ -442,10 +490,14 @@ func TestFindPaneSitsBelowTabBar(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !r.showTabBar() {
 		t.Fatal("tab bar hidden with two tabs")
 	}
 	r.OpenFind()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	closeAt, ok := tt.Find("关闭 a.md")
 	if !ok {
@@ -477,6 +529,8 @@ func TestOverlayLeavesTabCloseClickable(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.ToggleLeft()
 	tt.Frame()
 	if !r.leftOver.Peek() {
@@ -485,6 +539,8 @@ func TestOverlayLeavesTabCloseClickable(t *testing.T) {
 	if err := tt.Click("关闭 a.md"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if len(r.tabs.items) != 1 || !samePath(r.path.Peek(), b) {
 		t.Fatalf("tab close under overlay failed: tabs=%d path=%q texts=%q", len(r.tabs.items), r.path.Peek(), tt.Texts())

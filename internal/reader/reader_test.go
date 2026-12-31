@@ -37,6 +37,8 @@ func TestWelcomeFindSidebarTheme(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("打开一份 Markdown") || !tt.HasText("打开文件") {
 		t.Fatalf("welcome missing: %q", tt.Texts())
 	}
@@ -88,6 +90,9 @@ func TestOpenLocalAndHistory(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("Alpha") {
 		t.Fatalf("alpha missing: %q", tt.Texts())
 	}
@@ -96,6 +101,8 @@ func TestOpenLocalAndHistory(t *testing.T) {
 		t.Fatalf("beta missing: %q", tt.Texts())
 	}
 	r.Back()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("Alpha") {
 		t.Fatalf("back failed: %q", tt.Texts())
@@ -155,12 +162,17 @@ func TestDropAndUnreadable(t *testing.T) {
 		t.Fatal("drop rejected")
 	}
 	tt.Advance(50 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("Dropped") {
 		t.Fatalf("drop not shown: %q", tt.Texts())
 	}
 	path := r.path.Peek()
 	title := r.heads.Peek()
 	r.Open(filepath.Join(dir, "missing.md"), false)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.errText.Peek() == "" {
 		t.Fatal("missing error")
@@ -196,6 +208,9 @@ func TestDropIgnoresNonMarkdown(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 800, 600)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("Opened") {
 		t.Fatalf("open missing: %q", tt.Texts())
 	}
@@ -240,6 +255,8 @@ func TestOpenIgnoresNonMarkdown(t *testing.T) {
 	src := r.source.Peek()
 	r.Open(png, false)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.path.Peek() != before || r.source.Peek() != src || !tt.HasText("Opened") {
 		t.Fatalf("png open replaced the document: path=%q source=%q texts=%q", r.path.Peek(), r.source.Peek(), tt.Texts())
 	}
@@ -247,6 +264,8 @@ func TestOpenIgnoresNonMarkdown(t *testing.T) {
 		t.Fatal("png open showed no error")
 	}
 	r.Open(txt, false)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.path.Peek() != before || r.source.Peek() != src || !tt.HasText("Opened") {
 		t.Fatalf("txt open replaced the document: path=%q source=%q", r.path.Peek(), r.source.Peek())
@@ -275,11 +294,15 @@ func TestReopenSameFileDifferentCaseKeepsHistory(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("Alpha") {
 		t.Fatalf("alpha missing: %q", tt.Texts())
 	}
 	alt := filepath.Join(dir, "A.md")
 	r.Open(alt, false)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("Alpha") {
 		t.Fatalf("case reopen left the document: path=%q texts=%q", r.path.Peek(), tt.Texts())
@@ -291,6 +314,8 @@ func TestReopenSameFileDifferentCaseKeepsHistory(t *testing.T) {
 		t.Fatalf("case reopen added a history entry: path=%q history=%q", r.path.Peek(), r.history.Current())
 	}
 	r.Open(b, false)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("Beta") || !r.history.CanBack() {
 		t.Fatalf("opening another file did not record history: path=%q back=%v", r.path.Peek(), r.history.CanBack())
@@ -322,6 +347,8 @@ func TestBackRestoresScroll(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.scroll.ScrollTo(0, 400)
 	tt.Frame()
 	ya := r.scroll.Y()
@@ -341,6 +368,8 @@ func TestBackRestoresScroll(t *testing.T) {
 	}
 	r.Back()
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Frame()
 	if !samePath(r.path.Peek(), a) {
 		t.Fatalf("back path %q", r.path.Peek())
@@ -349,6 +378,8 @@ func TestBackRestoresScroll(t *testing.T) {
 		t.Fatalf("back lost scroll %v -> %v", ya, r.scroll.Y())
 	}
 	r.Forward()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Frame()
 	if !samePath(r.path.Peek(), b) {
@@ -384,6 +415,8 @@ func TestRawSourceStaysUnrewritten(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 900)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	joined := strings.Join(tt.Texts(), "\n")
 	if !strings.Contains(joined, "hello") || !strings.Contains(joined, "rest of paragraph") {
 		t.Fatalf("text missing: %q", tt.Texts())
@@ -405,6 +438,8 @@ func TestDetailsKeepsInnerBlocks(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 700)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("更多") || !tt.HasText("一项") || !tt.HasText("code-inside") || !tt.HasText("段落文字") {
 		t.Fatalf("details inner missing: %q", tt.Texts())
 	}
@@ -425,6 +460,9 @@ func TestHTMLImagesAndLinks(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 700)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("html images not painted, blue=%d texts=%q", n, tt.Texts())
@@ -456,6 +494,8 @@ func TestClickCJKAnchor(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.ToggleSidebar()
 	tt.Frame()
 	clickLink(t, tt, "文本")
@@ -484,6 +524,9 @@ func TestOpenDocAnchor(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	clickLink(t, tt, "go")
 	tt.Advance(80 * time.Millisecond)
 	if !tt.HasText("Beta") {
@@ -512,16 +555,24 @@ func TestKeyboardScrollAndFind(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	y0 := r.scroll.Y()
 	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.scroll.Y() <= y0 {
 		t.Fatalf("keyboard scroll after open: %v -> %v", y0, r.scroll.Y())
 	}
 	r.OpenFind()
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	yFind := r.scroll.Y()
 	tt.Type("段落")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.query.Peek() != "段落" {
 		t.Fatalf("find lost keys: %q", r.query.Peek())
@@ -531,12 +582,16 @@ func TestKeyboardScrollAndFind(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.query.Peek() != "段落" {
 		t.Fatalf("arrow typed into find: %q", r.query.Peek())
 	}
 	if err := tt.Click("关闭"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.finding.Peek() || r.query.Peek() != "" || r.found.Count() != 0 {
 		t.Fatalf("find close finding=%v query=%q count=%d y=%v", r.finding.Peek(), r.query.Peek(), r.found.Count(), yFind)
@@ -555,9 +610,13 @@ func TestFindLabelClampsAfterReload(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.OpenFind()
 	tt.Frame()
 	tt.Type("alpha")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(0)
 	tt.Frame()
@@ -565,6 +624,8 @@ func TestFindLabelClampsAfterReload(t *testing.T) {
 		t.Fatalf("match count %d, want 4; texts=%q", n, tt.Texts())
 	}
 	r.match.Set(3)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasExactText("4/4") {
 		t.Fatalf("find label before reload: %q", tt.Texts())
@@ -597,9 +658,13 @@ func TestFindCountClearsWhenReloadRemovesMatches(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.OpenFind()
 	tt.Frame()
 	tt.Type("alpha")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(0)
 	tt.Frame()
@@ -638,9 +703,13 @@ func TestFindCountClearsWhenOpeningAnotherFile(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.OpenFind()
 	tt.Frame()
 	tt.Type("alpha")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(0)
 	tt.Frame()
@@ -672,9 +741,13 @@ func TestFindCountClearsWhenReloadChangesLineHeight(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.OpenFind()
 	tt.Frame()
 	tt.Type("alpha")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(0)
 	tt.Frame()
@@ -724,6 +797,8 @@ func TestOpenLoadsImageFromTheNewFolder(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 700)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.Open(b, false)
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
@@ -756,11 +831,15 @@ func TestOpenShowsTheImageFromTheNewFolder(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 700)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("first folder image did not paint, blue=%d", n)
 	}
 	r.Open(b, false)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if !tt.HasText("B") {
@@ -784,6 +863,8 @@ func TestReloadShowsReplacedLocalImage(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 700)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("first image did not paint, blue=%d", n)
@@ -793,6 +874,8 @@ func TestReloadShowsReplacedLocalImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if !tt.HasText("A changed") {
@@ -816,12 +899,16 @@ func TestWatchShowsReplacedLocalImage(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 700)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("first image did not paint, blue=%d", n)
 	}
 	writePNGColor(t, pic, color.RGBA{200, 20, 20, 255})
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if r.source.Peek() != "# A\n\n![pic](pic.png)\n" {
@@ -845,12 +932,16 @@ func TestWatchShowsReplacedHTMLImage(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 700)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("first html image did not paint, blue=%d", n)
 	}
 	writePNGColor(t, pic, color.RGBA{200, 20, 20, 255})
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if n := countRed(tt.Image()); n < 20 {
@@ -875,6 +966,8 @@ func TestWatchShowsReplacedLocalImageSameStamp(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 700)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("first image did not paint, blue=%d", n)
@@ -891,6 +984,8 @@ func TestWatchShowsReplacedLocalImageSameStamp(t *testing.T) {
 		t.Fatalf("image rewrite changed the stamp: size %d -> %d", info.Size(), after.Size())
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if n := countRed(tt.Image()); n < 20 {
@@ -913,6 +1008,8 @@ func TestWatchReloadsSameSizeSameMtime(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("One") {
 		t.Fatalf("first heading missing: %q", tt.Texts())
 	}
@@ -930,6 +1027,8 @@ func TestWatchReloadsSameSizeSameMtime(t *testing.T) {
 		t.Fatalf("rewrite changed the stamp: size %d -> %d mtime %v -> %v", info.Size(), after.Size(), info.ModTime(), after.ModTime())
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("Two") || tt.HasText("One") {
 		t.Fatalf("same stamp rewrite stayed on the old heading: source=%q texts=%q", r.source.Peek(), tt.Texts())
@@ -952,6 +1051,8 @@ func TestReloadAndThemeKeepScroll(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Scroll(ui.Point{X: 450, Y: 400}, 0, 400)
 	tt.Frame()
 	y := r.scroll.Y()
@@ -963,10 +1064,14 @@ func TestReloadAndThemeKeepScroll(t *testing.T) {
 	}
 	r.Reload(true)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.scroll.Y() < y-2 {
 		t.Fatalf("reload lost scroll %v -> %v", y, r.scroll.Y())
 	}
 	r.ToggleTheme()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.scroll.Y() < y-2 {
 		t.Fatalf("theme lost scroll %v -> %v", y, r.scroll.Y())
@@ -984,11 +1089,15 @@ func TestMissingLinkErrorSurvivesWatch(t *testing.T) {
 	tt := ui.NewTester(r.View, 1280, 800)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	clickLink(t, tt, "go missing")
 	if !tt.HasText("无法读取文件") {
 		t.Fatalf("missing link left no status: %q", tt.Texts())
 	}
 	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("无法读取文件") {
 		t.Fatalf("watch cleared the missing-link status: %q", tt.Texts())
@@ -1031,6 +1140,8 @@ func TestZoomOnceAndHelpEsc(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyEqual)
 	if r.zoom.Peek() < 1.09 || r.zoom.Peek() > 1.11 {
 		t.Fatalf("zoom in %v", r.zoom.Peek())
@@ -1041,10 +1152,14 @@ func TestZoomOnceAndHelpEsc(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyF1)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !r.help.Peek() || !tt.HasText("快捷键") {
 		t.Fatalf("help missing: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.help.Peek() {
 		t.Fatal("esc did not close help")
@@ -1056,6 +1171,8 @@ func TestFilesPaneHintAndTree(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("打开文件或文件夹后，这里列出目录。") {
@@ -1077,6 +1194,8 @@ func TestFilesPaneHintAndTree(t *testing.T) {
 	}
 	r.Open(filepath.Join(dir, "alpha.md"), false)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("notes") || !tt.HasText("alpha.md") || !tt.HasText("beta.md") {
 		t.Fatalf("folder tree missing siblings: %q", tt.Texts())
@@ -1088,12 +1207,16 @@ func TestFilesPaneHintAndTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasExactText("nested.md") || !tt.HasText("alpha.md") || !tt.HasText("beta.md") {
 		t.Fatalf("expand hid siblings or nested file: %q", tt.Texts())
 	}
 	if err := tt.Click("notes"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if tt.HasExactText("nested.md") {
 		t.Fatalf("collapse kept nested file: %q", tt.Texts())
@@ -1115,6 +1238,8 @@ func TestWatchAddsNewMarkdownToSidebar(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasExactText("a.md") {
 		t.Fatalf("sidebar missing a.md: %q", tt.Texts())
 	}
@@ -1123,6 +1248,8 @@ func TestWatchAddsNewMarkdownToSidebar(t *testing.T) {
 	}
 	tt.Advance(800 * time.Millisecond)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasExactText("b.md") {
 		t.Fatalf("sidebar missed the new file: %q", tt.Texts())
 	}
@@ -1130,6 +1257,8 @@ func TestWatchAddsNewMarkdownToSidebar(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if tt.HasExactText("b.md") {
 		t.Fatalf("sidebar kept the deleted file: %q", tt.Texts())
@@ -1148,10 +1277,14 @@ func TestWatchAddsNewMarkdownWhileFolderWelcome(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := os.WriteFile(filepath.Join(dir, "later.md"), []byte("# Later\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasExactText("later.md") {
 		t.Fatalf("welcome sidebar missed the new file: %q", tt.Texts())
@@ -1171,6 +1304,8 @@ func TestWatchDropsMissingRecentFile(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.showWelcome()
 	tt.Frame()
 	if !tt.HasExactText("gone.md") {
@@ -1180,6 +1315,8 @@ func TestWatchDropsMissingRecentFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if tt.HasExactText("gone.md") {
 		t.Fatalf("recent list kept the deleted file: %q", tt.Texts())
@@ -1200,6 +1337,8 @@ func TestOpenFolderKeepsWelcome(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.path.Peek() != "" {
 		t.Fatalf("folder open loaded a document: %q", r.path.Peek())
@@ -1228,6 +1367,8 @@ func TestOpenDirectoryPath(t *testing.T) {
 	tt := ui.NewTester(cli.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	cli.ShowRead()
 	tt.Frame()
 	if !tt.HasText("打开一份 Markdown") || !tt.HasText("readme.md") || !tt.HasText("notes") {
 		t.Fatalf("cli directory: %q", tt.Texts())
@@ -1268,6 +1409,8 @@ func TestOpenNestedFileExpandsAncestors(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("Nested file") {
 		t.Fatalf("nested document missing: %q", tt.Texts())
 	}
@@ -1294,9 +1437,13 @@ func TestReloadKeepsExpandedFolders(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("notes"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasExactText("nested.md") {
 		t.Fatalf("expand failed: %q", tt.Texts())
@@ -1305,6 +1452,8 @@ func TestReloadKeepsExpandedFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Reload(true)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasExactText("nested.md") || !tt.HasExactText("later.md") {
 		t.Fatalf("reload collapsed the folder: %q", tt.Texts())
@@ -1349,10 +1498,14 @@ func TestOutlineTracksSection(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.section.Peek() != "top" && r.section.Peek() != "" {
 		t.Logf("initial section %q", r.section.Peek())
 	}
 	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.scroll.Y() <= 0 {
 		t.Fatalf("end did not scroll: %v", r.scroll.Y())
@@ -1437,6 +1590,9 @@ func TestFailedFollowClearsAnchor(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	clickLink(t, tt, "gone")
 	if r.anchor.Peek() != "" {
 		t.Fatalf("anchor left set: %q", r.anchor.Peek())
@@ -1457,6 +1613,8 @@ func TestHTMLKeepsMarkup(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 700)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	for _, want := range []string{"粗体字", "斜体字", "Ctrl", "HTML标题", "单元格"} {
 		if !tt.HasText(want) {
@@ -1482,6 +1640,8 @@ func TestMegabyteDetails(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	elapsed := time.Since(start)
 	t.Logf("1 MB details document opened in %s", elapsed)
 	if elapsed > 8*time.Second {
@@ -1503,6 +1663,8 @@ func TestAlertsAndNestedQuote(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 1100, 900)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	for _, want := range []string{"outer", "inner quote", "Note", "note body", "Tip", "tip body", "Important", "important body", "Warning", "warning body", "Caution", "caution body"} {
 		if !tt.HasText(want) {

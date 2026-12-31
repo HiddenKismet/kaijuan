@@ -59,7 +59,9 @@ func (r *Reader) View() {
 			}
 		}).
 		OnScroll(func(ev ui.ScrollEvent) bool {
-			if r.viewerTakesScroll(ev) { return true }
+			if r.viewerTakesScroll(ev) {
+				return true
+			}
 			if ev.Mods&ui.Cmd == 0 && ev.Mods&ui.Ctrl == 0 {
 				return false
 			}
@@ -197,8 +199,61 @@ func (r *Reader) titleBar() {
 			ui.Icon(iconFile).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 			ui.Text(r.titleText).Style(s.FontSize(theme.SizeUI), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true), s.LineHeight(1.35))
 		})
+		r.modeSwitch()
+		r.themeSwitch()
 		r.iconButton("大纲", "大纲", r.ToggleRight, iconPanelRight, func() bool { return true })
 	})
+}
+
+func (r *Reader) modeSwitch() {
+	chip := func(label string, want Mode, click func()) {
+		ui.Text(label).
+			Style(s.FontSize(theme.SizeCaption), s.LineHeight(1.35), s.Padding(4, 8), s.Radius(6), s.Cursor(s.CursorPointer),
+				s.Dynamic(func() s.Attr {
+					_ = r.editPaneGen()
+					if r.Mode() == want {
+						return s.Of(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text))
+					}
+					return s.TextColor(s.Palette.TextMuted)
+				}),
+				s.Hover(s.Background(s.Palette.SurfaceHover))).
+			OnClick(click).
+			Label(label)
+	}
+	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), s.Radius(8), s.Background(s.Palette.Surface)).Children(func() {
+		chip("只读", ModeRead, r.ShowRead)
+		chip("编辑", ModeEdit, r.ShowEdit)
+	})
+}
+
+func (r *Reader) themeSwitch() {
+	ui.Box().
+		Style(s.Height(28), s.Padding(0, 8), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(s.Palette.SurfaceHover)), hoverMotion()).
+		Menu(func(m *ui.Menu) {
+			if r.look == nil {
+				r.loadAppearance(r.theme.Peek())
+			}
+			pref := themePrefLight
+			if r.look != nil {
+				pref = r.look.pref
+			}
+			m.Item("浅色主题").Checked(pref == themePrefLight).OnClick(func() { r.setThemePref(themePrefLight) })
+			m.Item("深色主题").Checked(pref == themePrefDark).OnClick(func() { r.setThemePref(themePrefDark) })
+			m.Item("跟随系统").Checked(pref == themePrefSystem).OnClick(func() { r.setThemePref(themePrefSystem) })
+		}).
+		Label("主题").
+		Tooltip("主题").
+		Children(func() {
+			ui.Text("主题").Style(s.FontSize(theme.SizeCaption), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.35))
+		})
+}
+
+func documentPad() float32 {
+	if ui.Current().Size().Get().Width < 800 {
+		return 16
+	}
+	return 48
 }
 
 func (r *Reader) iconButton(label, tip string, click func(), icon *ui.SVG, enabled func() bool) {
@@ -683,6 +738,7 @@ func (r *Reader) documentPane() {
 		Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Dynamic(func() s.Attr {
 			return s.Background(theme.Of(theme.Parse(r.theme.Get())).Page)
 		})).
+		Scrollbars(false).
 		TrackScroll(r.scroll).
 		Focusable().
 		AutoFocus(ui.FocusOptions{PreventScroll: true}).
@@ -690,19 +746,10 @@ func (r *Reader) documentPane() {
 	r.docView = sv
 	sv.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Dynamic(func() s.Attr {
-			pad := float32(48)
-			if ui.Current().Size().Get().Width < 800 {
-				pad = 16
-			}
+			pad := documentPad()
 			return s.Padding(pad, pad, 96, pad)
 		})).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
-				z := r.zoom.Get()
-				if z <= 0 {
-					z = 1
-				}
-				return s.MaxWidth(theme.Of(theme.Parse(r.theme.Get())).FontSize * z * theme.WideMeasure)
-			})).Children(func() {
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
 				ui.Show(func() bool { return r.path.Get() == "" && r.source.Get() == "" }, func() {
 					_ = r.recent.Get()
 					r.md = nil
@@ -871,6 +918,9 @@ func (r *Reader) showDiagramWith(src string, spec theme.Spec, zoom float32) {
 	col.Children(func() {
 		ui.Dynamic(func() {
 			avail := size.Get().Width
+			if avail <= 0 {
+				avail = r.viewW.Peek() - 96
+			}
 			if avail <= 0 {
 				avail = 800
 			}

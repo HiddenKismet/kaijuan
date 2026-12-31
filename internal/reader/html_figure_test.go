@@ -23,6 +23,8 @@ func TestHTMLFigurePaintsTheImageAndCaption(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	joined := strings.Join(tt.Texts(), "\n")
 	if strings.Contains(joined, "[pic]") {

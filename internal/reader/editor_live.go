@@ -111,6 +111,10 @@ func (r *Reader) applyEditorMode(spec theme.Spec, zoom float32) {
 		st.Font = editor.Font{Family: fonts.Mono, Size: theme.SizePanel}
 		st.LineHeight = 1.5
 		st.Label = "源码编辑器"
+		st.NoScrollbars = true
+		st.NoScrollPastEnd = true
+		st.GutterPadding = 0
+		st.Theme = nil
 		r.clearLivePreview()
 		return
 	}
@@ -120,7 +124,24 @@ func (r *Reader) applyEditorMode(spec theme.Spec, zoom float32) {
 	st.Font = editor.Font{Family: spec.Font, Size: theme.SizeBody * zoom}
 	st.LineHeight = 1.7
 	st.Label = "编辑器"
+	st.NoScrollbars = true
+	st.NoScrollPastEnd = true
+	st.GutterPadding = 0
+	st.Theme = proseEditorTheme(spec)
 	r.syncLivePreview(spec, zoom)
+}
+
+func proseEditorTheme(spec theme.Spec) *editor.Theme {
+	th := editor.DefaultTheme(spec.UI)
+	th.Background = spec.Page
+	th.Transparent = true
+	th.Text = spec.Text
+	th.Cursor = spec.Link
+	th.Tokens[editor.TokenHeading].Color = spec.Heading
+	th.Tokens[editor.TokenStrong].Color = spec.Heading
+	th.Tokens[editor.TokenLink].Color = spec.Link
+	th.Tokens[editor.TokenCode].Color = spec.Text
+	return th
 }
 
 func (r *Reader) clearLivePreview() {

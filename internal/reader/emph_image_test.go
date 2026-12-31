@@ -32,6 +32,8 @@ func TestWrappedMarkdownImagesPaint(t *testing.T) {
 			tt := ui.NewTester(r.View, 900, 640)
 			t.Cleanup(tt.Close)
 			tt.Frame()
+			r.ShowRead()
+			tt.Frame()
 			waitForImages(tt)
 			if n := countBlue(tt.Image()); n < 20 {
 				t.Fatalf("%s image did not paint, blue=%d texts=%q", c.name, n, tt.Texts())
@@ -51,6 +53,8 @@ func TestInlineEmphasizedImageStaysAltText(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if !tt.HasText("see [pic] here") {
@@ -76,6 +80,8 @@ func TestLinkedEmphasizedImagePaintsAndOpens(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("linked emphasized image did not paint, blue=%d texts=%q", n, tt.Texts())
@@ -97,6 +103,8 @@ func TestLinkedEmphasizedImagePaintsAndOpens(t *testing.T) {
 		t.Fatal("linked emphasized image had no blue pixel to click")
 	}
 	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("Linked target") {
 		t.Fatalf("clicking the linked emphasized image did not open b.md: %q", tt.Texts())

@@ -27,6 +27,8 @@ func TestQuickOpenFindsFileByPinyinAndOpensIt(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyP)
 	tt.Frame()
 	if r.search.mode.Peek() != searchQuick {
@@ -37,10 +39,14 @@ func TestQuickOpenFindsFileByPinyinAndOpensIt(t *testing.T) {
 	}
 	tt.Type("kj")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("开卷.md") {
 		t.Fatalf("pinyin match missing: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.search.mode.Peek() != searchOff {
 		t.Fatal("quick open stayed open")
@@ -70,6 +76,8 @@ func TestQuickOpenEmptyListsRecentFirst(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.OpenQuick()
 	tt.Frame()
 	items := r.search.items.Peek()
@@ -94,9 +102,13 @@ func TestQuickOpenJumpsToHeading(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
 	tt.Frame()
 	r.OpenQuick()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Type("# later")
 	tt.Frame()
@@ -105,6 +117,8 @@ func TestQuickOpenJumpsToHeading(t *testing.T) {
 	}
 	y0 := r.scroll.Y()
 	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
 	tt.Frame()
@@ -129,6 +143,8 @@ func TestFolderSearchGroupsHitsAndLandsOnMatch(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	tt.Frame()
@@ -157,6 +173,8 @@ func TestFolderSearchGroupsHitsAndLandsOnMatch(t *testing.T) {
 	}
 	for i := 0; i < 10; i++ {
 		tt.Frame()
+		r.ShowRead()
+		tt.Frame()
 		tt.Advance(0)
 	}
 	if !samePath(r.path.Peek(), b) {
@@ -182,11 +200,15 @@ func TestFolderSearchKeepsFileTreeWidth(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	before, ok := tt.Find("Notes")
 	if !ok {
 		t.Fatalf("heading missing: %q", tt.Texts())
 	}
 	r.OpenFolderSearch()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
@@ -212,6 +234,8 @@ func TestFolderSearchSkipsCommentsAndLandsOnListedHit(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.OpenFolderSearch()
 	tt.Frame()
 	tt.Type("needle")
@@ -224,6 +248,8 @@ func TestFolderSearchSkipsCommentsAndLandsOnListedHit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 10; i++ {
+		tt.Frame()
+		r.ShowRead()
 		tt.Frame()
 		tt.Advance(0)
 	}
@@ -248,6 +274,8 @@ func TestFolderSearchLandsPastHiddenMarkup(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("see label") && !tt.HasText("label") {
 		t.Fatalf("link text missing: %q", tt.Texts())
 	}
@@ -255,6 +283,8 @@ func TestFolderSearchLandsPastHiddenMarkup(t *testing.T) {
 		t.Fatalf("link URL stayed visible: %q", tt.Texts())
 	}
 	r.OpenFolderSearch()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Type("needle")
 	waitSearch(t, tt, r)
@@ -266,6 +296,8 @@ func TestFolderSearchLandsPastHiddenMarkup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 10; i++ {
+		tt.Frame()
+		r.ShowRead()
 		tt.Frame()
 		tt.Advance(0)
 	}
@@ -290,6 +322,8 @@ func TestFolderSearchLandsPastHiddenImageTarget(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.OpenFolderSearch()
 	tt.Frame()
 	tt.Type("needle")
@@ -302,6 +336,8 @@ func TestFolderSearchLandsPastHiddenImageTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 10; i++ {
+		tt.Frame()
+		r.ShowRead()
 		tt.Frame()
 		tt.Advance(0)
 	}
@@ -326,10 +362,14 @@ func TestFolderSearchFindsIndentedCodeComment(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("<!-- hidden-code-token -->") && !tt.HasText("hidden-code-token") {
 		t.Fatalf("indented code stayed hidden: %q", tt.Texts())
 	}
 	r.OpenFolderSearch()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Type("hidden-code-token")
 	waitSearch(t, tt, r)
@@ -353,6 +393,8 @@ func TestFolderSearchCancelsStaleQuery(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	r.OpenFolderSearch()
 	tt.Frame()
@@ -392,14 +434,20 @@ func TestSearchScreenshots(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.OpenQuick()
 	tt.Frame()
 	tt.Type("kj")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
 	writeShot(t, tt, "quick-open.png")
 	r.closeQuick()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	r.OpenFolderSearch()
 	tt.Frame()
@@ -407,12 +455,16 @@ func TestSearchScreenshots(t *testing.T) {
 	waitSearch(t, tt, r)
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	writeShot(t, tt, "folder-search.png")
 }
 
 func waitSearch(t *testing.T, tt *ui.Tester, r *Reader) {
 	t.Helper()
 	for i := 0; i < 40; i++ {
+		tt.Frame()
+		r.ShowRead()
 		tt.Frame()
 		tt.Advance(20 * time.Millisecond)
 		if !r.search.busy.Peek() && r.search.status.Peek() != "正在搜索…" {

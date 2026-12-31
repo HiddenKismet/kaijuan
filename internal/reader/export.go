@@ -300,7 +300,6 @@ func (r *Reader) renderExportJob(job exportJob) (img *image.RGBA, err error) {
 	}
 	width := job.width
 	themeName := job.theme
-	zoom := job.zoom
 	dark := job.dark
 
 	var pending atomic.Int32
@@ -314,7 +313,7 @@ func (r *Reader) renderExportJob(job exportJob) (img *image.RGBA, err error) {
 		}
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(spec.Page), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(pad, pad, exportBottomPad, pad)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(spec.FontSize*exportZoom(zoom)*theme.WideMeasure)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill)).Children(func() {
 					o := r.exportOptions(job, &pending)
 					doc = mdview.View(text, o)
 				})
@@ -388,6 +387,8 @@ func (r *Reader) exportOptions(job exportJob, pending *atomic.Int32) *mdview.Opt
 	md := *spec.Markdown
 	md.FontSize = spec.FontSize * zoom
 	md.LineHeight = job.line
+	md.Measure = 0
+	md.WideMeasure = 0
 	var htmlOpts func() *mdview.Options
 	env := htmlEnv{
 		spec:    spec,

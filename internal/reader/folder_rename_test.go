@@ -23,11 +23,15 @@ func TestRenameOpenFolderFollowsNewName(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	notes := filepath.Join(dir, "notes")
 	if err := os.Rename(docs, notes); err != nil {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	moved := filepath.Join(notes, "a.md")
 	if !samePath(r.path.Peek(), moved) {
@@ -66,6 +70,8 @@ func TestRenameOpenFolderKeepsBackToTheOtherFile(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.Open(b, false)
 	tt.Frame()
 	notes := filepath.Join(dir, "notes")
@@ -73,6 +79,8 @@ func TestRenameOpenFolderKeepsBackToTheOtherFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	r.Back()
 	tt.Frame()
@@ -100,11 +108,15 @@ func TestMoveOpenFileIntoSubfolderFollows(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	moved := filepath.Join(sub, "a.md")
 	if err := os.Rename(a, moved); err != nil {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), moved) {
 		t.Fatalf("open path stayed %q after the move, err=%q texts=%q", r.path.Peek(), r.errText.Peek(), tt.Texts())
@@ -136,11 +148,15 @@ func TestMoveOpenFileOutsideLibraryStaysMissing(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	moved := filepath.Join(out, "a.md")
 	if err := os.Rename(a, moved); err != nil {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.errText.Peek() == "" {
 		t.Fatalf("move outside the library was followed: path=%q texts=%q", r.path.Peek(), tt.Texts())

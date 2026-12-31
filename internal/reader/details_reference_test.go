@@ -45,11 +45,15 @@ func TestDetailsFootnoteClickReachesTheNote(t *testing.T) {
 	tt.ClickAt(ui.Point{X: mark.X + 2, Y: mark.Y + mark.H/2})
 	tt.Advance(80 * time.Millisecond)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	at, ok := tt.Find("arrived-footnote")
 	if !ok || at.Y < 0 || at.Y >= 800 {
 		t.Fatalf("details footnote click did not reach the note: y=%v at=%v ok=%v", r.scroll.Y(), at, ok)
 	}
 	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	back, ok := tt.Find("↩")
 	if !ok {
@@ -57,6 +61,8 @@ func TestDetailsFootnoteClickReachesTheNote(t *testing.T) {
 	}
 	tt.ClickAt(ui.Point{X: back.X + back.W/2, Y: back.Y + back.H/2})
 	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	ref, ok := tt.Find("Inside see")
 	if !ok || ref.Y < 0 || ref.Y >= 800 {

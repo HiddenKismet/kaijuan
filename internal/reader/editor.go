@@ -161,6 +161,9 @@ func (r *Reader) editOpened() {
 	if r.edit == nil {
 		return
 	}
+	keep := r.edit.mode
+	first := !r.edit.opened
+	r.edit.opened = true
 	r.edit.mode = ModeRead
 	r.edit.untitled = false
 	r.edit.st = nil
@@ -170,6 +173,20 @@ func (r *Reader) editOpened() {
 	r.edit.compareOpen.Set(false)
 	r.noteDisk()
 	r.edit.saved = r.source.Peek()
+	r.bumpPane()
+	if r.path.Peek() == "" && r.source.Peek() == "" {
+		return
+	}
+	if first || keep == ModeEdit || keep == ModeSource {
+		if !first && keep == ModeSource {
+			r.setMode(ModeSource)
+			return
+		}
+		r.setMode(ModeEdit)
+		return
+	}
+	r.edit.mode = ModeRead
+	r.clearLivePreview()
 	r.bumpPane()
 }
 
@@ -207,6 +224,10 @@ func (r *Reader) editReloaded() {
 }
 
 func (r *Reader) ToggleEdit() {
+	r.ShowEdit()
+}
+
+func (r *Reader) ShowEdit() {
 	if r.edit == nil {
 		return
 	}
@@ -214,8 +235,8 @@ func (r *Reader) ToggleEdit() {
 		return
 	}
 	if r.edit.mode.editing() {
-		r.syncEditToSource()
-		r.setMode(ModeRead)
+		r.edit.focusEdit = true
+		r.bumpPane()
 		return
 	}
 	if r.path.Peek() == "" && r.source.Peek() == "" && !r.edit.untitled {
@@ -225,14 +246,35 @@ func (r *Reader) ToggleEdit() {
 	r.setMode(ModeEdit)
 }
 
+func (r *Reader) ShowRead() {
+	if r.edit == nil {
+		return
+	}
+	if r.edit.phase != phaseShow && r.edit.phase != phaseRecover {
+		return
+	}
+	if r.edit.mode == ModeRead {
+		return
+	}
+	if r.edit.mode.showsEditor() {
+		r.syncEditToSource()
+	}
+	r.setMode(ModeRead)
+}
+
 func (r *Reader) ToggleSource() {
 	if r.edit == nil {
 		return
 	}
 	if r.edit.mode == ModeSource {
-		r.setMode(ModeRead)
+		next := r.edit.beforeSource
+		if next != ModeEdit && next != ModeRead {
+			next = ModeEdit
+		}
+		r.setMode(next)
 		return
 	}
+	r.edit.beforeSource = r.edit.mode
 	if r.edit.mode.editing() {
 		r.syncEditToSource()
 	}
@@ -249,6 +291,12 @@ func (r *Reader) setMode(m Mode) {
 		r.edit.st.Refresh()
 		r.edit.st.ScrollTo(line)
 		r.edit.st.GoTo(editor.Pos{Line: line})
+		// Refresh drops the live-preview replacements. Put them back after
+		// the caret lands, or the edit view stays on raw Markdown.
+		if r.edit.live != nil {
+			r.edit.live.ready = false
+		}
+		r.applyEditorMode(theme.Of(theme.Parse(r.theme.Peek())), r.zoomOr1())
 		r.edit.focusEdit = true
 	} else {
 		r.clearLivePreview()
@@ -263,6 +311,9 @@ func (r *Reader) readingLine() int {
 	if r.edit != nil && r.edit.st != nil && r.edit.mode.showsEditor() {
 		first, _ := r.edit.st.VisibleLines()
 		return first
+	}
+	if line, ok := r.lineAtReadTop(); ok {
+		return line
 	}
 	src := r.source.Peek()
 	sec := r.section.Peek()
@@ -279,6 +330,41 @@ func (r *Reader) readingLine() int {
 		}
 	}
 	return 0
+}
+
+// lineAtReadTop is the source line of the heading at the top of the read view.
+// The outline section can lag behind the scroll position, so a mode switch
+// follows the heading the reader can see.
+func (r *Reader) lineAtReadTop() (int, bool) {
+	heads := r.heads.Peek()
+	if len(heads) == 0 {
+		return 0, false
+	}
+	cur := heads[0]
+	found := false
+	limit := float32(96)
+	if max := r.scroll.MaxY(); max > 0 && r.scroll.Y() >= max-2 {
+		limit = 1e5
+	}
+	for _, h := range heads {
+		el, ok := r.headBox[h.Index]
+		if !ok || !el.Valid() {
+			continue
+		}
+		found = true
+		if el.Bounds().Y <= limit {
+			cur = h
+		}
+	}
+	if !found {
+		return 0, false
+	}
+	src := r.source.Peek()
+	d := parseDoc(src)
+	if cur.Index <= 0 || cur.Index >= d.Len() {
+		return 0, false
+	}
+	return lineOfOffset(src, d.Block(cur.Index).Start), true
 }
 
 func lineOfOffset(src string, off int) int {
@@ -387,14 +473,16 @@ func (r *Reader) ensureEditor() {
 	}
 	buf.SetLanguage(editor.LanguageFor(name))
 	st := &editor.State{
-		Buffer:      buf,
-		SoftWrap:    true,
-		ReadOnly:    r.edit.mode == ModeSource,
-		LineNumbers: editor.LineNumbersOn,
-		Font:        editor.Font{Family: fonts.Mono, Size: theme.SizePanel},
-		LineHeight:  1.5,
-		Label:       "源码编辑器",
-		Bindings:    r.editorBindings(),
+		Buffer:          buf,
+		SoftWrap:        true,
+		ReadOnly:        r.edit.mode == ModeSource,
+		LineNumbers:     editor.LineNumbersOn,
+		Font:            editor.Font{Family: fonts.Mono, Size: theme.SizePanel},
+		LineHeight:      1.5,
+		NoScrollbars:    true,
+		NoScrollPastEnd: true,
+		Label:           "源码编辑器",
+		Bindings:        r.editorBindings(),
 	}
 	buf.OnEdit(func(old, new editor.Snapshot, changes []editor.Change) {
 		r.onEditorEdit()
@@ -405,7 +493,6 @@ func (r *Reader) ensureEditor() {
 
 func (r *Reader) editorBindings() []editor.Binding {
 	out := []editor.Binding{
-		{Mods: ui.Cmd, Key: ui.KeyE, Command: editor.NoCommand},
 		{Mods: ui.Cmd, Key: ui.KeySlash, Command: editor.NoCommand},
 		{Mods: ui.Cmd | ui.Shift, Key: ui.KeyL, Command: editor.NoCommand},
 		{Mods: ui.Alt, Key: ui.KeyLeft, Command: editor.NoCommand},
@@ -515,7 +602,8 @@ func (r *Reader) editCommands() []Command {
 		{ID: "new", Label: "新建", Shortcut: "Ctrl+N", Mods: ui.Cmd, Key: ui.KeyN, Run: r.NewFile},
 		{ID: "save", Label: "保存", Shortcut: "Ctrl+S", Mods: ui.Cmd, Key: ui.KeyS, Run: r.Save},
 		{ID: "save-as", Label: "另存为", Shortcut: "Ctrl+Shift+S", Mods: ui.Cmd | ui.Shift, Key: ui.KeyS, Run: r.SaveAs},
-		{ID: "edit", Label: "编辑", Shortcut: "Ctrl+E", Mods: ui.Cmd, Key: ui.KeyE, Run: r.ToggleEdit},
+		{ID: "read", Label: "只读", Run: r.ShowRead},
+		{ID: "edit", Label: "编辑", Run: r.ShowEdit},
 		{ID: "source", Label: "源码", Shortcut: "Ctrl+/", Mods: ui.Cmd, Key: ui.KeySlash, Run: r.ToggleSource},
 		{ID: "autosave", Label: "自动保存", Run: r.ToggleAutosave},
 	}

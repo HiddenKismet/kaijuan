@@ -21,6 +21,8 @@ func waitExportIdle(t *testing.T, live *ui.Tester, r *Reader) {
 	for time.Now().Before(deadline) {
 		if !r.exportBusy() {
 			live.Frame()
+			r.ShowRead()
+			live.Frame()
 			return
 		}
 		time.Sleep(20 * time.Millisecond)
@@ -56,6 +58,8 @@ func TestExportWholeDocumentPNG(t *testing.T) {
 	t.Cleanup(live.Close)
 	live.SetLocale("zh-Hans")
 	live.Frame()
+	r.ShowRead()
+	live.Frame()
 	live.Scroll(ui.Point{X: 700, Y: 400}, 0, 900)
 	live.Frame()
 	y := r.scroll.Y()
@@ -67,6 +71,8 @@ func TestExportWholeDocumentPNG(t *testing.T) {
 	r.ExportPNG()
 	waitExportFile(t, live, r, out)
 	live.SetLocale("zh-Hans")
+	live.Frame()
+	r.ShowRead()
 	live.Frame()
 
 	if r.scroll.Y() != y {
@@ -102,6 +108,8 @@ func TestExportUsesCurrentTheme(t *testing.T) {
 	live := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(live.Close)
 	live.Frame()
+	r.ShowRead()
+	live.Frame()
 
 	lightPath := filepath.Join(dir, "light.png")
 	r.export.saveTo = lightPath
@@ -110,6 +118,8 @@ func TestExportUsesCurrentTheme(t *testing.T) {
 	light := readExportPNG(t, lightPath)
 
 	r.ToggleTheme()
+	live.Frame()
+	r.ShowRead()
 	live.Frame()
 	darkPath := filepath.Join(dir, "dark.png")
 	r.export.saveTo = darkPath
@@ -140,6 +150,8 @@ func TestExportSelectionSmallerThanDocument(t *testing.T) {
 	t.Cleanup(live.Close)
 	live.SetLocale("zh-Hans")
 	live.Frame()
+	r.ShowRead()
+	live.Frame()
 
 	full := filepath.Join(t.TempDir(), "full.png")
 	r.export.saveTo = full
@@ -152,6 +164,8 @@ func TestExportSelectionSmallerThanDocument(t *testing.T) {
 		t.Fatal("intro missing")
 	}
 	live.Drag(ui.Point{X: box.X + 4, Y: box.Y + box.H/2}, ui.Point{X: box.X + box.W - 4, Y: box.Y + box.H/2})
+	live.Frame()
+	r.ShowRead()
 	live.Frame()
 	if r.currentSelection() == "" {
 		t.Fatal("selection empty after drag")
@@ -178,6 +192,8 @@ func TestExportWaitsForLocalImage(t *testing.T) {
 	t.Cleanup(r.Close)
 	live := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(live.Close)
+	live.Frame()
+	r.ShowRead()
 	live.Frame()
 
 	out := filepath.Join(dir, "pic-export.png")
@@ -206,6 +222,8 @@ func TestExportRejectsOverlongDocument(t *testing.T) {
 	live := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(live.Close)
 	live.Frame()
+	r.ShowRead()
+	live.Frame()
 	r.export.saveTo = filepath.Join(dir, "long.png")
 	r.ExportPNG()
 	waitExportErr(t, live, r, "文档过长")
@@ -226,6 +244,8 @@ func TestExportMenuShortcutAndContext(t *testing.T) {
 	t.Cleanup(live.Close)
 	live.SetLocale("zh-Hans")
 	live.Frame()
+	r.ShowRead()
+	live.Frame()
 
 	found := false
 	for _, c := range r.ExportedCommands() {
@@ -243,6 +263,8 @@ func TestExportMenuShortcutAndContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	live.Frame()
+	r.ShowRead()
+	live.Frame()
 	if err := live.ChooseMenuItem("导出为图片"); err != nil {
 		t.Fatalf("title menu missing export: %v menu=%q", err, live.Menu())
 	}
@@ -258,6 +280,8 @@ func TestExportMenuShortcutAndContext(t *testing.T) {
 		t.Fatal("intro missing")
 	}
 	live.Drag(ui.Point{X: box.X + 4, Y: box.Y + box.H/2}, ui.Point{X: box.X + box.W - 4, Y: box.Y + box.H/2})
+	live.Frame()
+	r.ShowRead()
 	live.Frame()
 	live.RightClickAt(ui.Point{X: box.X + 8, Y: box.Y + box.H/2})
 	live.Frame()
@@ -278,6 +302,8 @@ func TestExportWidthMatchesLivePageAt1100(t *testing.T) {
 	live := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(live.Close)
 	live.SetLocale("zh-Hans")
+	live.Frame()
+	r.ShowRead()
 	live.Frame()
 	if !r.left.Peek() || !r.right.Peek() {
 		t.Fatal("need both sidebars open")
@@ -312,6 +338,8 @@ func TestExportMenuIgnoresSelection(t *testing.T) {
 	t.Cleanup(live.Close)
 	live.SetLocale("zh-Hans")
 	live.Frame()
+	r.ShowRead()
+	live.Frame()
 
 	full := filepath.Join(t.TempDir(), "full.png")
 	r.export.saveTo = full
@@ -325,6 +353,8 @@ func TestExportMenuIgnoresSelection(t *testing.T) {
 	}
 	live.Drag(ui.Point{X: box.X + 4, Y: box.Y + box.H/2}, ui.Point{X: box.X + box.W - 4, Y: box.Y + box.H/2})
 	live.Frame()
+	r.ShowRead()
+	live.Frame()
 	if r.currentSelection() == "" {
 		t.Fatal("selection empty after drag")
 	}
@@ -334,6 +364,8 @@ func TestExportMenuIgnoresSelection(t *testing.T) {
 	if err := live.Click("菜单"); err != nil {
 		t.Fatal(err)
 	}
+	live.Frame()
+	r.ShowRead()
 	live.Frame()
 	if err := live.ChooseMenuItem("导出为图片"); err != nil {
 		t.Fatal(err)
@@ -369,6 +401,8 @@ func TestExportEmptyDocument(t *testing.T) {
 	t.Cleanup(r.Close)
 	live := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(live.Close)
+	live.Frame()
+	r.ShowRead()
 	live.Frame()
 	r.export.saveTo = filepath.Join(t.TempDir(), "empty.png")
 	r.ExportPNG()

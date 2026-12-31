@@ -43,6 +43,8 @@ func TestSavedThemeAndCtrlTStillToggle(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyT)
 	if r.theme.Peek() != string(theme.Light) {
 		t.Fatalf("Ctrl+T did not leave dark: %q", r.theme.Peek())
@@ -66,6 +68,8 @@ func TestNativeMenuRefreshesAfterThemeAndFullscreen(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyT)
 	if r.theme.Peek() != string(theme.Dark) {
@@ -93,20 +97,28 @@ func TestFullscreenIgnoresSidebarToggles(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !r.left.Peek() || !r.right.Peek() {
 		t.Fatal("sidebars were not open at start")
 	}
 	tt.Key(0, ui.KeyF11)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("文件列表"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	st := LoadSettings()
 	if !st.Left || !r.left.Peek() {
 		t.Fatalf("fullscreen sidebar toggle rewrote left: settings=%v live=%v", st.Left, r.left.Peek())
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	st = LoadSettings()
 	if !st.Left || !r.left.Peek() {
@@ -120,6 +132,8 @@ func TestFullscreenIgnoresSidebarToggles(t *testing.T) {
 		t.Fatalf("fullscreen outline toggle rewrote right: settings=%v live=%v", st.Right, r.right.Peek())
 	}
 	tt.Key(0, ui.KeyF11)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !r.left.Peek() || !tt.HasText("打开文件或文件夹后，这里列出目录。") {
 		t.Fatalf("left sidebar missing after fullscreen: left=%v texts=%q", r.left.Peek(), tt.Texts())
@@ -136,6 +150,8 @@ func TestFollowSystemThemeTracksIsDark(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.setThemePref(themePrefSystem)
 	if r.look.pref != themePrefSystem {
 		t.Fatalf("pref %q", r.look.pref)
@@ -145,6 +161,8 @@ func TestFollowSystemThemeTracksIsDark(t *testing.T) {
 	}
 	dark = true
 	r.syncSystemTheme()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.theme.Peek() != string(theme.Dark) {
 		t.Fatalf("system dark resolved to %q", r.theme.Peek())
@@ -201,10 +219,14 @@ func TestFullscreenHidesSidebarsWithoutSaving(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("文件") || !tt.HasText("大纲") {
 		t.Fatalf("sidebars missing before fullscreen: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyF11)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !r.look.full.Peek() {
 		t.Fatal("F11 did not enter fullscreen")
@@ -220,6 +242,8 @@ func TestFullscreenHidesSidebarsWithoutSaving(t *testing.T) {
 		t.Fatal("fullscreen changed live sidebar flags")
 	}
 	tt.Key(0, ui.KeyF11)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.look.full.Peek() {
 		t.Fatal("F11 did not leave fullscreen")
@@ -240,6 +264,8 @@ func TestAlwaysOnTopShortcutAndMenu(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyT)
 	if !r.look.onTop.Peek() {
 		t.Fatal("Ctrl+Shift+T did not pin the window")
@@ -247,6 +273,8 @@ func TestAlwaysOnTopShortcutAndMenu(t *testing.T) {
 	if err := tt.Click("菜单"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	menu := strings.Join(tt.Menu(), "\n")
 	for _, want := range []string{"窗口置顶", "跟随系统", "代码自动换行", "保留段内换行", "全屏"} {
@@ -270,6 +298,8 @@ func TestWrapAndPreserveLineBreaks(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 
 	if !tt.HasExactText("alpha bravo") {
 		t.Fatalf("soft break already preserved: %q", tt.Texts())
@@ -288,6 +318,8 @@ func TestWrapAndPreserveLineBreaks(t *testing.T) {
 
 	tt.Key(ui.Alt|ui.Shift, ui.KeyZ)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasExactText("alpha\nbravo") {
 		t.Fatalf("Alt+Shift+Z did not keep the line break: %q", tt.Texts())
 	}
@@ -299,6 +331,8 @@ func TestWrapAndPreserveLineBreaks(t *testing.T) {
 	}
 
 	tt.Key(ui.Alt, ui.KeyZ)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	code, ok = tt.Find(long)
 	if !ok {
@@ -328,9 +362,13 @@ func TestAppearanceScreenshot(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	tt.SetSystemMenus(false)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("菜单"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	out := filepath.Join(t.TempDir(), "appearance-menu.png")
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {

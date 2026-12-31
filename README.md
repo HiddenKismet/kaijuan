@@ -2,30 +2,30 @@
 
 开卷是一个拿起来就能读、想改也能顺手改两行的原生 Markdown 阅读器。没有 webview，没有浏览器壳子，直接靠 MyGo 的 native `ui` 在 GPU 上把字、公式、图表和图片画出来。
 
-打开快，翻着顺，默认只读。真想动笔的时候，按一下 `Ctrl+E` 就行。
+打开快，翻着顺。打开文件后默认就可以改。右上角可以在编辑和只读之间切换，旁边是主题。
 
 ![开卷打开 samples/demo.md，左边是文件列表，右边是大纲](docs/images/read.png)
 
-当前版本是 [v0.2.0](https://github.com/HiddenKismet/kaijuan/releases/tag/v0.2.0)，macOS、Windows 和 Linux 都能装。
+当前版本是 [v0.3.0](https://github.com/HiddenKismet/kaijuan/releases/tag/v0.3.0)，macOS、Windows 和 Linux 都能装。
 
 ---
 
 ## 下载安装
 
-到 [发布页](https://github.com/HiddenKismet/kaijuan/releases/tag/v0.2.0) 下载对应系统的文件。校验值在 `SHA256SUMS` 里。
+到 [发布页](https://github.com/HiddenKismet/kaijuan/releases/tag/v0.3.0) 下载对应系统的文件。校验值在 `SHA256SUMS` 里。
 
 | 系统 | 安装包 | 怎么装 |
 | --- | --- | --- |
-| Windows 64 位 | `kaijuan-setup-0.2.0-amd64.exe` | 运行安装程序。它装到当前用户目录，并加入开始菜单。 |
-| Debian / Ubuntu | `kaijuan_0.2.0_amd64.deb` | `sudo apt install ./kaijuan_0.2.0_amd64.deb` |
-| Fedora / openSUSE 等 | `kaijuan-0.2.0-1.x86_64.rpm` | 用系统的软件包工具安装这个 rpm。 |
-| Linux，不需要管理员 | `install.sh` 和 `kaijuan-0.2.0-linux-amd64.tar.gz` | 两个文件放在同一目录，运行 `sh install.sh`。 |
-| macOS Apple 芯片 | `kaijuan-v0.2.0-darwin-arm64.zip` | 解压后把「开卷.app」拖到「应用程序」。 |
-| macOS Intel | `kaijuan-v0.2.0-darwin-amd64.zip` | 解压后把「开卷.app」拖到「应用程序」。 |
+| Windows 64 位 | `kaijuan-setup-0.3.0-amd64.exe` | 运行安装程序。它装到当前用户目录，并加入开始菜单。 |
+| Debian / Ubuntu | `kaijuan_0.3.0_amd64.deb` | `sudo apt install ./kaijuan_0.3.0_amd64.deb` |
+| Fedora / openSUSE 等 | `kaijuan-0.3.0-1.x86_64.rpm` | 用系统的软件包工具安装这个 rpm。 |
+| Linux，不需要管理员 | `install.sh` 和 `kaijuan-0.3.0-linux-amd64.tar.gz` | 两个文件放在同一目录，运行 `sh install.sh`。 |
+| macOS Apple 芯片 | `kaijuan-0.3.0-arm64.dmg` | 打开后把「开卷」拖到「应用程序」。 |
+| macOS Intel | `kaijuan-0.3.0-amd64.dmg` | 打开后把「开卷」拖到「应用程序」。 |
 
 Linux 需要 GTK 4.14 或更新。macOS 应用没有经过 Apple 签名或公证；如果系统拦截，在访达里右键应用，选择「打开」。
 
-同一页还有免安装压缩包：`kaijuan-v0.2.0-windows-amd64.zip`、`kaijuan-v0.2.0-darwin-arm64.zip`、`kaijuan-v0.2.0-darwin-amd64.zip` 和 `kaijuan-v0.2.0-linux-amd64.tar.gz`。
+同一页还有免安装压缩包：`kaijuan-v0.3.0-windows-amd64.zip`、`kaijuan-v0.3.0-darwin-arm64.zip`、`kaijuan-v0.3.0-darwin-amd64.zip` 和 `kaijuan-v0.3.0-linux-amd64.tar.gz`。
 
 ---
 
@@ -41,7 +41,7 @@ Linux 需要 GTK 4.14 或更新。macOS 应用没有经过 Apple 签名或公证
 
 读到一半关掉程序、重启，或者从侧栏切去别的文章再回来，它会记得你停在哪个章节。点大纲、点页内 `#锚点` 链接后，`Alt+Left` 退回刚才那儿。
 
-浅色、深色和跟随系统都可以。`Ctrl+T` 切换主题。
+浅色、深色和跟随系统都可以。右上角的「主题」可以选，`Ctrl+T` 仍可切换。
 
 ![开卷的深色主题](docs/images/dark.png)
 
@@ -75,10 +75,10 @@ Linux 需要 GTK 4.14 或更新。macOS 应用没有经过 Apple 签名或公证
 
 ### 想改字的时候
 
-开卷默认只读。
+打开文件后默认就可以改。要只看不改，用右上角的「只读」。
 
 - `Ctrl+/`：切到只读源码视图（带行号、等宽字体），停在同一章节。
-- `Ctrl+E`：直接在正文里编辑（实时预览：光标不在某一行时自动隐藏 Markdown 标记并显示标题字号、列表圆点、可点击任务复选框，以及分割线、图片、Mermaid 图表和表格；移回该行即可直接改源码）。
+- 打开文件后默认进入编辑。右上角的「只读」和「编辑」用来切换。编辑时直接在正文里改（实时预览：光标不在某一行时自动隐藏 Markdown 标记并显示标题字号、列表圆点、可点击任务复选框，以及分割线、图片、Mermaid 图表和表格；移回该行即可直接改源码）。
 - `Ctrl+N` / `Ctrl+S` / `Ctrl+Shift+S`：新建、保存、另存为。
 
 保存时先写临时文件再替换，尽量保留原来的编码、BOM、换行符和权限。有未保存修改时，切标签页、关窗口、点链接都会先问你。意外退出后，草稿还在配置目录的 `drafts` 里。
@@ -95,7 +95,6 @@ Linux 需要 GTK 4.14 或更新。macOS 应用没有经过 Apple 签名或公证
 | `Ctrl+P` | 快速打开（文件、拼音、本文标题） |
 | `Ctrl+Shift+F` | 文件夹全文搜索 |
 | `Ctrl+F` | 文内查找（编辑模式下为编辑器查找） |
-| `Ctrl+E` | 进入 / 退出实时预览编辑 |
 | `Ctrl+/` | 切换排版 / 只读源码 |
 | `Ctrl+N` / `Ctrl+S` / `Ctrl+Shift+S` | 新建 / 保存 / 另存为 |
 | `Ctrl+W` / `Ctrl+Tab` / `Ctrl+Shift+Tab` | 关闭标签页 / 切换标签页 |

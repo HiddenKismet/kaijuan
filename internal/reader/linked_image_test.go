@@ -25,6 +25,8 @@ func TestLinkedMarkdownImagePaintsAndOpens(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("linked markdown image did not paint, blue=%d texts=%q", n, tt.Texts())
@@ -47,6 +49,8 @@ func TestLinkedMarkdownImagePaintsAndOpens(t *testing.T) {
 	}
 	tt.Advance(80 * time.Millisecond)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("Linked target") {
 		t.Fatalf("clicking the linked image did not open b.md: %q", tt.Texts())
 	}
@@ -67,6 +71,8 @@ func TestLinkedReferenceImagePaints(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
@@ -90,12 +96,16 @@ func TestWatchShowsReplacedLinkedImage(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("first linked image did not paint, blue=%d texts=%q", n, tt.Texts())
 	}
 	writePNGColor(t, pic, color.RGBA{200, 20, 20, 255})
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if n := countRed(tt.Image()); n < 20 {
@@ -117,6 +127,8 @@ func TestInlineLinkedImageStaysAltText(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if !tt.HasText("see [pic] here") {

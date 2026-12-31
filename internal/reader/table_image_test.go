@@ -23,6 +23,8 @@ func TestTableCellImagePaints(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("table cell image did not paint, blue=%d texts=%q", n, tt.Texts())
@@ -41,6 +43,8 @@ func TestTableCellTextImageStaysAltText(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if !tt.HasText("see [pic]") {
@@ -67,6 +71,8 @@ func TestLinkedTableCellImagePaintsAndOpens(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("linked table cell image did not paint, blue=%d texts=%q", n, tt.Texts())
@@ -88,6 +94,8 @@ func TestLinkedTableCellImagePaintsAndOpens(t *testing.T) {
 		t.Fatal("linked table cell image had no blue pixel to click")
 	}
 	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("Linked target") {
 		t.Fatalf("clicking the linked table image did not open b.md: %q", tt.Texts())

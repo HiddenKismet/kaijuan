@@ -38,9 +38,12 @@ func TestLinkedMarkdownImageStillOpensLink(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	clickBlue(t, tt)
 	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
 	tt.Frame()
 	if tt.HasText("关闭") {
 		t.Fatal("linked image opened the viewer")
@@ -73,9 +76,12 @@ func TestLinkedHTMLImageStillOpensLink(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	clickBlue(t, tt)
 	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
 	tt.Frame()
 	if tt.HasText("关闭") {
 		t.Fatal("linked html image opened the viewer")
@@ -107,9 +113,13 @@ func TestMermaidOpensViewer(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
+	tt.Frame()
 	if err := tt.Click("图表"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("关闭") {
 		t.Fatalf("mermaid did not open viewer: %q", tt.Texts())
@@ -120,6 +130,7 @@ func TestViewerEscCloses(t *testing.T) {
 	tt, _ := openPicDoc(t, "![pic](pic.png)\n")
 	clickBlue(t, tt)
 	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 	tt.Frame()
 	if tt.HasText("关闭") {
 		t.Fatalf("esc did not close viewer: %q", tt.Texts())
@@ -136,6 +147,7 @@ func TestViewerWheelZoomAndReset(t *testing.T) {
 	}
 	tt.Wheel(ui.Point{X: 450, Y: 320}, 0, -40, false, 0)
 	tt.Frame()
+	tt.Frame()
 	zoomed := blueBounds(tt.Image())
 	if zoomed.Dx() <= fitted.Dx() {
 		t.Fatalf("wheel did not zoom in: fitted=%v zoomed=%v", fitted, zoomed)
@@ -143,6 +155,7 @@ func TestViewerWheelZoomAndReset(t *testing.T) {
 	if err := tt.Click("重置"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
 	tt.Frame()
 	reset := blueBounds(tt.Image())
 	if viewerAbs(reset.Dx()-fitted.Dx()) > 8 {
@@ -158,8 +171,10 @@ func TestViewerDragPans(t *testing.T) {
 	clickBlue(t, tt)
 	tt.Wheel(ui.Point{X: 450, Y: 320}, 0, -80, false, 0)
 	tt.Frame()
+	tt.Frame()
 	before := blueBounds(tt.Image())
 	tt.Drag(ui.Point{X: 450, Y: 320}, ui.Point{X: 520, Y: 360})
+	tt.Frame()
 	tt.Frame()
 	after := blueBounds(tt.Image())
 	if after.Min.X == before.Min.X && after.Min.Y == before.Min.Y {
@@ -173,6 +188,7 @@ func TestViewerZoomShortcutsStayOnViewer(t *testing.T) {
 	fitted := blueBounds(tt.Image())
 	tt.Key(ui.Cmd, ui.KeyEqual)
 	tt.Frame()
+	tt.Frame()
 	zoomed := blueBounds(tt.Image())
 	if zoomed.Dx() <= fitted.Dx() {
 		t.Fatalf("ctrl+= did not zoom the viewer: fitted=%v zoomed=%v", fitted, zoomed)
@@ -184,10 +200,12 @@ func TestViewerZoomShortcutsStayOnViewer(t *testing.T) {
 	tt.Wheel(ui.Point{X: 450, Y: 320}, 0, 40, false, ui.Cmd)
 	tt.HoldModifiers(0)
 	tt.Frame()
+	tt.Frame()
 	if r.zoom.Peek() != 1 {
 		t.Fatalf("ctrl+wheel changed document zoom: %v", r.zoom.Peek())
 	}
 	tt.Key(ui.Cmd, ui.Key0)
+	tt.Frame()
 	tt.Frame()
 	reset := blueBounds(tt.Image())
 	if viewerAbs(reset.Dx()-fitted.Dx()) > 8 {
@@ -223,6 +241,8 @@ func openPicDoc(t *testing.T, src string) (*ui.Tester, *Reader) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("image did not paint, blue=%d texts=%q", n, tt.Texts())
@@ -240,6 +260,7 @@ func clickBlue(t *testing.T, tt *ui.Tester) {
 			if c.B > 140 && c.R < 40 && c.G < 100 {
 				tt.ClickAt(ui.Point{X: float32(x + 2), Y: float32(y + 2)})
 				tt.Advance(80 * time.Millisecond)
+				tt.Frame()
 				tt.Frame()
 				return
 			}

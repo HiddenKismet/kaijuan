@@ -46,17 +46,19 @@ type draft struct {
 }
 
 type editSession struct {
-	mode     Mode
-	phase    phase
-	untitled bool
+	mode         Mode
+	beforeSource Mode
+	opened       bool
+	phase        phase
+	untitled     bool
 
-	st      *editor.State
-	live    *livePreviewState
+	st       *editor.State
+	live     *livePreviewState
 	liveImgs *liveImageCache
-	disk    doc.Disk
-	saved   string
-	ownHash [32]byte
-	diskRaw [32]byte
+	disk     doc.Disk
+	saved    string
+	ownHash  [32]byte
+	diskRaw  [32]byte
 
 	pending   func()
 	leave     leaveAct

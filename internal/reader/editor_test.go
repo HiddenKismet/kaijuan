@@ -20,6 +20,13 @@ import (
 
 func TestEditorReadOnlyUntilToggle(t *testing.T) {
 	r, tt, path := openEditorDoc(t, "# 只读\n\n正文\n")
+	if r.Mode() != ModeEdit {
+		t.Fatalf("mode %s", r.Mode())
+	}
+	if err := tt.Click("只读"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if r.Mode() != ModeRead {
 		t.Fatalf("mode %s", r.Mode())
 	}
@@ -50,6 +57,30 @@ func TestEditorReadOnlyUntilToggle(t *testing.T) {
 	}
 }
 
+func TestCtrlEDoesNotSwitchMode(t *testing.T) {
+	r, tt, _ := openEditorDoc(t, "# 编辑\n\n正文\n")
+	if r.Mode() != ModeEdit {
+		t.Fatalf("mode %s", r.Mode())
+	}
+	tt.Key(ui.Cmd, ui.KeyE)
+	tt.Frame()
+	if r.Mode() != ModeEdit {
+		t.Fatalf("Ctrl+E left edit: %s", r.Mode())
+	}
+	if err := tt.Click("只读"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if r.Mode() != ModeRead {
+		t.Fatalf("mode %s", r.Mode())
+	}
+	tt.Key(ui.Cmd, ui.KeyE)
+	tt.Frame()
+	if r.Mode() != ModeRead {
+		t.Fatalf("Ctrl+E left read: %s", r.Mode())
+	}
+}
+
 func TestEditorSourceViewStaysReadOnly(t *testing.T) {
 	r, tt, _ := openEditorDoc(t, "# 源码\n\n一段\n")
 	tt.Key(ui.Cmd, ui.KeySlash)
@@ -63,23 +94,83 @@ func TestEditorSourceViewStaysReadOnly(t *testing.T) {
 	}
 	tt.Key(ui.Cmd, ui.KeySlash)
 	tt.Frame()
-	if r.Mode() != ModeRead {
-		t.Fatalf("back to read: %s", r.Mode())
+	if r.Mode() != ModeEdit {
+		t.Fatalf("back to edit: %s", r.Mode())
 	}
 }
 
 func TestEditorCaretFollowsReadingSection(t *testing.T) {
-	src := "# 第一章\n\n上文\n\n# 第二章\n\n下文\n"
-	r, tt, _ := openEditorDoc(t, src)
-	r.section.Set("第二章")
+	var body strings.Builder
+	body.WriteString("# 第一章\n\n")
+	for i := 0; i < 30; i++ {
+		body.WriteString("上文\n\n")
+	}
+	body.WriteString("# 第二章\n\n下文\n")
+	r, tt, _ := openEditorDoc(t, body.String())
+	r.ShowRead()
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("第二章"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
 	enterEdit(t, tt)
 	st := r.EditorState()
 	if st == nil || st.Buffer == nil {
 		t.Fatal("editor missing")
 	}
 	line := st.Buffer.Pos(st.Selection().Head).Line
-	if line < 4 {
+	if line < 60 {
 		t.Fatalf("caret line %d, want the second heading", line)
+	}
+}
+
+func TestModeSwitchKeepsTheTopOfTheDocument(t *testing.T) {
+	var body strings.Builder
+	body.WriteString("# 开头\n\n")
+	for i := 0; i < 24; i++ {
+		body.WriteString("段落\n\n")
+	}
+	body.WriteString("## 中间\n\n")
+	for i := 0; i < 24; i++ {
+		body.WriteString("后文\n\n")
+	}
+	body.WriteString("## 结尾\n\n最后一段\n")
+	r, tt, _ := openEditorDoc(t, body.String())
+	if r.Mode() != ModeEdit {
+		t.Fatalf("mode %s", r.Mode())
+	}
+	st := r.EditorState()
+	if st == nil {
+		t.Fatal("editor missing")
+	}
+	if first, _ := st.VisibleLines(); first > 1 {
+		t.Fatalf("opened at line %d, want the top", first)
+	}
+	if err := tt.Click("只读"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	r.scroll.ScrollTo(0, r.scroll.MaxY())
+	tt.Frame()
+	tt.Frame()
+	r.scroll.ScrollTo(0, 0)
+	tt.Frame()
+	tt.Frame()
+	if sec := r.section.Peek(); sec != "开头" {
+		t.Fatalf("section %q after returning to the top", sec)
+	}
+	enterEdit(t, tt)
+	st = r.EditorState()
+	if st == nil {
+		t.Fatal("editor missing after switch")
+	}
+	first, _ := st.VisibleLines()
+	if first > 1 {
+		t.Fatalf("edit view jumped to line %d", first)
 	}
 }
 
@@ -399,8 +490,8 @@ func TestEditorSplitRemoved(t *testing.T) {
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyV)
 	tt.Frame()
-	if r.Mode() != ModeRead {
-		t.Fatalf("expected ModeRead after Ctrl+Shift+V, got %s", r.Mode())
+	if r.Mode() != ModeEdit {
+		t.Fatalf("expected ModeEdit after Ctrl+Shift+V, got %s", r.Mode())
 	}
 	enterEdit(t, tt)
 	if r.Mode() != ModeEdit {
@@ -539,6 +630,8 @@ func TestEditorUntitledLeaveSaveContinues(t *testing.T) {
 	if tt.HasText("保存修改？") {
 		t.Fatalf("leave prompt stayed after save as: %q", tt.Texts())
 	}
+	r.ShowRead()
+	tt.Frame()
 	if !samePath(r.path.Peek(), other) || !tt.HasText("另一份") {
 		t.Fatalf("leave did not continue: path=%q texts=%q", r.path.Peek(), tt.Texts())
 	}
@@ -606,12 +699,16 @@ func openEditorDoc(t *testing.T, src string) (*Reader, *ui.Tester, string) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
 	return r, tt, path
 }
 
 func enterEdit(t *testing.T, tt *ui.Tester) {
 	t.Helper()
-	tt.Key(ui.Cmd, ui.KeyE)
+	if err := tt.Click("编辑"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	tt.Advance(20 * time.Millisecond)
 	tt.Frame()

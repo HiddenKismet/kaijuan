@@ -22,6 +22,8 @@ func TestFileRowMenuCopiesPathAndReveals(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.RightClick("alpha.md"); err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +63,8 @@ func TestLinkMenuCopiesAddressAndRevealsLocalDoc(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	box, ok := tt.Find("next")
 	if !ok {
@@ -118,6 +122,8 @@ func TestDocumentMenuFindsSelectionAndDropsCommandDump(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	box, ok := tt.Find("查找这段文字 please.")
 	if !ok {
 		t.Fatalf("paragraph missing: %q", tt.Texts())
@@ -135,6 +141,8 @@ func TestDocumentMenuFindsSelectionAndDropsCommandDump(t *testing.T) {
 	if err := tt.ChooseMenuItem("查找所选内容"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !r.finding.Peek() {
 		t.Fatal("find stayed closed")

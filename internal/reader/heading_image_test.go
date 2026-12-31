@@ -21,6 +21,8 @@ func TestHeadingImagePaints(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("heading image did not paint, blue=%d texts=%q", n, tt.Texts())
@@ -38,6 +40,8 @@ func TestHeadingTextImageStaysAltText(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	waitForImages(tt)
 	if !tt.HasText("see [pic]") {

@@ -23,9 +23,13 @@ func TestInfoPaneMetaAndDiskRefresh(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("信息"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	meta := doc.ReadMeta(p)
 	for _, want := range []string{
@@ -44,6 +48,8 @@ func TestInfoPaneMetaAndDiskRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	next := doc.ReadMeta(p)
 	if next.Size == meta.Size {
@@ -66,9 +72,13 @@ func TestDemoInfoSizeMatchesReference(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("信息"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("1.7 KB (1,687 bytes)") {
 		t.Fatalf("size text %q", tt.Texts())
@@ -89,6 +99,8 @@ func TestCodeBlockHasNoCard(t *testing.T) {
 	tt := ui.NewTester(r.View, 1280, 840)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Scroll(ui.Point{X: 700, Y: 400}, 0, 900)
 	tt.Frame()
@@ -133,8 +145,12 @@ func TestDiagramNodeUsesPageFill(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Scroll(ui.Point{X: 700, Y: 400}, 0, 2100)
 	tt.Frame()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	img := tt.Image()
 	pale, old := 0, 0
@@ -170,6 +186,8 @@ func TestOutlineRowIsQuietFill(t *testing.T) {
 	tt := ui.NewTester(r.View, 1280, 840)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	box, ok := tt.Find("折叠 Markdown 阅读器演示")
 	if !ok {

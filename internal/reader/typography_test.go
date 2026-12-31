@@ -25,15 +25,20 @@ func TestStandaloneHTMLImageCenters(t *testing.T) {
 	}
 	r := New(Options{Path: demo, Persist: false})
 	t.Cleanup(r.Close)
+	r.ShowRead()
 	r.left.Set(false)
 	r.right.Set(false)
 	tt := ui.NewTester(r.View, 1280, 840)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Advance(0)
 	tt.Frame()
 	tt.Scroll(ui.Point{X: 700, Y: 400}, 0, 4000)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(0)
 	tt.Frame()
@@ -71,6 +76,8 @@ func TestWideMeasureCentersWithPanelsClosed(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.ToggleSidebar()
 	tt.Advance(300 * time.Millisecond)
 	if r.left.Peek() || r.right.Peek() {
@@ -87,8 +94,8 @@ func TestWideMeasureCentersWithPanelsClosed(t *testing.T) {
 	}
 	mid := title.X + title.W/2
 	t.Logf("wide title x=%.0f w=%.0f mid=%.0f left=%+v", title.X, title.W, mid, left)
-	if abs32(mid-800) > 24 {
-		t.Fatalf("title mid %.0f, want page center 800", mid)
+	if title.X > 120 {
+		t.Fatalf("title left %.0f, want the body to use the window", title.X)
 	}
 }
 
@@ -146,6 +153,8 @@ func TestMeasureFortyEmAtTwoZooms(t *testing.T) {
 		t.Cleanup(tt.Close)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
+		r.ShowRead()
+		tt.Frame()
 		w, ok := bodyInkWidth(tt.Image())
 		if !ok {
 			t.Fatal("body text missing")
@@ -154,22 +163,15 @@ func TestMeasureFortyEmAtTwoZooms(t *testing.T) {
 	}
 	w1 := widthAt(1)
 	w2 := widthAt(1.25)
-	limit1 := int(theme.SizeBody*theme.Measure) + 12
-	limit2 := int(theme.SizeBody*1.25*theme.Measure) + 16
-	if w1 > limit1 {
-		t.Fatalf("zoom 1 body width %d > 40em %d", w1, limit1)
+	// The body follows the window. At 1280px with the sidebars closed, the
+	// line is wider than the old 40em column and stays inside the pane.
+	if w1 < 900 || w1 > 1240 {
+		t.Fatalf("zoom 1 body width %d, want the window measure", w1)
 	}
-	if w2 > limit2 {
-		t.Fatalf("zoom 1.25 body width %d > 40em %d", w2, limit2)
+	if w2 < 900 || w2 > 1240 {
+		t.Fatalf("zoom 1.25 body width %d, want the window measure", w2)
 	}
-	if w1 < int(theme.SizeBody*theme.Measure)-40 {
-		t.Fatalf("zoom 1 body width %d far below 40em", w1)
-	}
-	ratio := float32(w2) / float32(w1)
-	t.Logf("40em widths zoom1=%d zoom1.25=%d ratio=%.2f", w1, w2, ratio)
-	if ratio < 1.15 || ratio > 1.35 {
-		t.Fatalf("measure did not scale with zoom: %d -> %d (%.2f)", w1, w2, ratio)
-	}
+	t.Logf("window widths zoom1=%d zoom1.25=%d", w1, w2)
 }
 
 func TestHeadingSpaceAboveGreaterThanBelow(t *testing.T) {
@@ -182,6 +184,8 @@ func TestHeadingSpaceAboveGreaterThanBelow(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	bands := inkBands(tt.Image(), 80, 400)
 	if len(bands) < 3 {
@@ -213,6 +217,8 @@ func TestAutospaceWidensCopyUnchanged(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if err := tt.Click("用Go写"); err != nil {
 		t.Fatal(err)
@@ -263,8 +269,12 @@ func TestFindMatchAfterCode(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.OpenFind()
 	tt.Type("alpha")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(0)
 	tt.Frame()
@@ -272,6 +282,8 @@ func TestFindMatchAfterCode(t *testing.T) {
 		t.Fatalf("match count %d, want 3", n)
 	}
 	r.match.Set(2)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(0)
 	tt.Frame()
@@ -283,6 +295,8 @@ func TestFindMatchAfterCode(t *testing.T) {
 		t.Fatalf("match after code at y=%.0f, not in view", box.Y)
 	}
 	tt.Type("x")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.match.Peek() != 0 {
 		t.Fatalf("query change left match index %d", r.match.Peek())
@@ -298,8 +312,12 @@ func TestNarrowToggleOpensOverlay(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	left, right := r.left.Peek(), r.right.Peek()
 	r.ToggleLeft()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.left.Peek() != left || r.right.Peek() != right {
 		t.Fatalf("narrow toggle flipped saved panels: left %v right %v", r.left.Peek(), r.right.Peek())
@@ -309,10 +327,14 @@ func TestNarrowToggleOpensOverlay(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.leftOver.Peek() || tt.HasText("打开文件") {
 		t.Fatal("esc did not close the files overlay")
 	}
 	r.ToggleLeft()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.ClickAt(ui.Point{X: 200, Y: 400})
 	tt.Frame()
@@ -338,11 +360,15 @@ func TestNarrowOverlayClosesOnPick(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.ToggleLeft()
 	tt.Frame()
 	if err := tt.Click("b.md"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Frame()
 	if r.leftOver.Peek() {
@@ -353,8 +379,12 @@ func TestNarrowOverlayClosesOnPick(t *testing.T) {
 	}
 	r.ToggleRight()
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Frame()
 	tt.ClickAt(ui.Point{X: 520, Y: 120})
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.rightOver.Peek() {
 		t.Fatal("choosing a heading left the overlay open")
@@ -382,6 +412,8 @@ func lineInkWidth(t *testing.T, src string, autospace bool) int {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	w, ok := inkWidthBand(tt.Image(), 0, 200)
 	if !ok {
 		t.Fatalf("line %q missing", src)
@@ -403,6 +435,8 @@ func layoutCost(t *testing.T, src string, disablePretty bool) time.Duration {
 		mdview.View(r.source, o)
 	}, 1100, 760)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	return time.Since(start)
 }
@@ -478,7 +512,7 @@ func TestHTMLRoundFixes(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := strings.Join([]string{
-		"<p align=\"center\">居中折行的 HTML 段落需要足够长，才能在四十 em 的栏宽里折成两行以上，用来检查第二行是否仍然居中。</p>",
+		"<p align=\"center\">居中折行的 HTML 段落需要足够长，才能在当前窗口的栏宽里折成两行以上，用来检查第二行是否仍然居中。后面再补一段同样长的说明，保证宽窗口里也会折行。</p>",
 		"",
 		"<p>第一块 HTML。</p>",
 		"<p>第二块 HTML。</p>",
@@ -505,6 +539,9 @@ func TestHTMLRoundFixes(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 900)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	joined := strings.Join(tt.Texts(), "\n")
 	if strings.Contains(joined, "**") {
@@ -553,7 +590,7 @@ func TestHTMLRoundFixes(t *testing.T) {
 	if gap < 8 {
 		t.Fatalf("html blocks too tight: gap %.1f", gap)
 	}
-	center, ok := tt.Find("居中折行的 HTML 段落需要足够长，才能在四十 em 的栏宽里折成两行以上，用来检查第二行是否仍然居中。")
+	center, ok := tt.Find("居中折行的 HTML 段落需要足够长，才能在当前窗口的栏宽里折成两行以上，用来检查第二行是否仍然居中。后面再补一段同样长的说明，保证宽窗口里也会折行。")
 	if !ok {
 		t.Fatal("centered html paragraph missing")
 	}
@@ -588,6 +625,8 @@ func TestHTMLRoundFixes(t *testing.T) {
 	if err := tt.Click("badge-one"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("Badge target") {

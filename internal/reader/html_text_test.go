@@ -21,6 +21,8 @@ func openHTMLText(t *testing.T, src string) *ui.Tester {
 	tt := ui.NewTester(r.View, 1280, 800)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	return tt
 }
 
