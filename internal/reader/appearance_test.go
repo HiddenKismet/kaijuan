@@ -7,11 +7,26 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
 	"github.com/egoist/mygo/ui"
 
 	"mdreader/internal/theme"
 )
+
+func nativeMenuChecks(r *Reader) map[string]bool {
+	item := func(cmd Command) *mygo.MenuItem {
+		return &mygo.MenuItem{Label: cmd.Label}
+	}
+	out := map[string]bool{}
+	for _, it := range AppearanceNativeItems(r, item) {
+		if it == nil || it.Label == "" {
+			continue
+		}
+		out[it.Label] = it.Checked
+	}
+	return out
+}
 
 func TestSavedThemeAndCtrlTStillToggle(t *testing.T) {
 	cfg := t.TempDir()
@@ -35,6 +50,37 @@ func TestSavedThemeAndCtrlTStillToggle(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyT)
 	if r.theme.Peek() != string(theme.Dark) {
 		t.Fatalf("Ctrl+T did not restore dark: %q", r.theme.Peek())
+	}
+}
+
+func TestNativeMenuRefreshesAfterThemeAndFullscreen(t *testing.T) {
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	r := New(Options{Persist: false})
+	t.Cleanup(r.Close)
+	var built map[string]bool
+	r.SetMenuRefresh(func() { built = nativeMenuChecks(r) })
+	built = nativeMenuChecks(r)
+	if !built["浅色主题"] || built["深色主题"] || built["全屏"] {
+		t.Fatalf("initial native checks: %v", built)
+	}
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyT)
+	if r.theme.Peek() != string(theme.Dark) {
+		t.Fatalf("Ctrl+T theme %q", r.theme.Peek())
+	}
+	if built["浅色主题"] || !built["深色主题"] {
+		t.Fatalf("native menu kept the old theme check after Ctrl+T: %v", built)
+	}
+	tt.Key(0, ui.KeyF11)
+	if !built["全屏"] {
+		t.Fatalf("native menu left 全屏 unchecked after F11: %v", built)
+	}
+	tt.Key(0, ui.KeyF11)
+	if built["全屏"] {
+		t.Fatalf("native menu kept 全屏 checked after leaving fullscreen: %v", built)
 	}
 }
 

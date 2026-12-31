@@ -214,6 +214,13 @@ func (r *Reader) noteAppearanceTheme() {
 	}
 	r.look.pref = parseThemePref(r.theme.Peek())
 	r.saveAppearance()
+	r.refreshAppearanceMenu()
+}
+
+func (r *Reader) refreshAppearanceMenu() {
+	if r.refresh != nil {
+		r.refresh()
+	}
 }
 
 func (r *Reader) applyAppearanceChrome() bool {
@@ -335,6 +342,7 @@ func (r *Reader) enterFullscreen() {
 	r.leftOver.Set(false)
 	r.rightOver.Set(false)
 	r.bumpAppearance()
+	r.refreshAppearanceMenu()
 }
 
 func (r *Reader) leaveFullscreen() {
@@ -343,6 +351,7 @@ func (r *Reader) leaveFullscreen() {
 	}
 	r.look.full.Set(false)
 	r.bumpAppearance()
+	r.refreshAppearanceMenu()
 }
 
 func (r *Reader) sidebarsHidden() bool {
