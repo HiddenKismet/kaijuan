@@ -239,35 +239,22 @@ func (r *Reader) ToggleSource() {
 	r.setMode(ModeSource)
 }
 
-func (r *Reader) ToggleSplit() {
-	if r.edit == nil {
-		return
-	}
-	if r.edit.mode == ModeSplit {
-		r.setMode(ModeEdit)
-		return
-	}
-	if r.path.Peek() == "" && r.source.Peek() == "" && !r.edit.untitled {
-		r.NewFile()
-	}
-	r.setMode(ModeSplit)
-}
-
 func (r *Reader) setMode(m Mode) {
 	line := r.readingLine()
+	r.edit.mode = m
 	if m.showsEditor() {
 		r.ensureEditor()
-		r.edit.st.ReadOnly = m == ModeSource
 		r.edit.st.Bindings = r.editorBindings()
+		r.applyEditorMode(theme.Of(theme.Parse(r.theme.Peek())), r.zoomOr1())
 		r.edit.st.Refresh()
 		r.edit.st.ScrollTo(line)
 		r.edit.st.GoTo(editor.Pos{Line: line})
 		r.edit.focusEdit = true
 	} else {
+		r.clearLivePreview()
 		r.syncEditToSource()
 		r.scrollToLine(line)
 	}
-	r.edit.mode = m
 	r.bumpPane()
 	r.retitle()
 }
@@ -435,6 +422,9 @@ func (r *Reader) onEditorEdit() {
 		if r.edit == nil || r.edit.st == nil {
 			return
 		}
+		if r.edit.mode == ModeEdit {
+			r.syncLivePreview(theme.Of(theme.Parse(r.theme.Peek())), r.zoomOr1())
+		}
 		r.bumpEdit()
 		r.retitle()
 		r.schedulePreview()
@@ -527,7 +517,6 @@ func (r *Reader) editCommands() []Command {
 		{ID: "save-as", Label: "另存为", Shortcut: "Ctrl+Shift+S", Mods: ui.Cmd | ui.Shift, Key: ui.KeyS, Run: r.SaveAs},
 		{ID: "edit", Label: "编辑", Shortcut: "Ctrl+E", Mods: ui.Cmd, Key: ui.KeyE, Run: r.ToggleEdit},
 		{ID: "source", Label: "源码", Shortcut: "Ctrl+/", Mods: ui.Cmd, Key: ui.KeySlash, Run: r.ToggleSource},
-		{ID: "split", Label: "实时预览", Shortcut: "Ctrl+Shift+V", Mods: ui.Cmd | ui.Shift, Key: ui.KeyV, Run: r.ToggleSplit},
 		{ID: "autosave", Label: "自动保存", Run: r.ToggleAutosave},
 	}
 	if r.edit != nil {

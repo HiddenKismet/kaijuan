@@ -1,13 +1,10 @@
 package reader
 
 import (
-	"time"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
-	"mdreader/internal/mdview"
 	"mdreader/internal/theme"
 )
 
@@ -19,7 +16,6 @@ func (r *Reader) bindEdit() {
 	ui.Effect(func() {
 		_ = r.editPreviewGen()
 		r.flushDuePreview()
-		r.syncSplitScroll()
 	})
 	if r.edit.focusEdit && r.edit.edView.Valid() {
 		r.edit.focusEdit = false
@@ -37,19 +33,30 @@ func (r *Reader) editPane() bool {
 	}
 	r.ensureEditor()
 	spec := theme.Of(theme.Parse(r.theme.Get()))
-	if r.edit.mode == ModeSplit {
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-			r.editorColumn(spec)
-			ui.Box().Style(s.Width(1), s.Background(s.Palette.Border), s.NoShrink(true))
-			r.previewColumn(spec)
-		})
-		return true
+	zoom := r.zoom.Get()
+	if zoom <= 0 {
+		zoom = 1
 	}
-	r.editorColumn(spec)
+	r.applyEditorMode(spec, zoom)
+	r.editorColumn(spec, zoom)
 	return true
 }
 
-func (r *Reader) editorColumn(spec theme.Spec) {
+func (r *Reader) editorColumn(spec theme.Spec, zoom float32) {
+	if r.edit.mode == ModeEdit {
+		maxW := theme.Measure * theme.SizeBody * zoom
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Background(spec.Page), s.Align(s.Center), s.Padding(0, 24)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxW), s.Grow(1), s.MinHeight(0)).Children(func() {
+				el := editor.View(r.edit.st).Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1))
+				if r.edit.focusEdit {
+					el.AutoFocus()
+					r.edit.focusEdit = false
+				}
+				r.edit.edView = el
+			})
+		})
+		return
+	}
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Background(spec.Page)).Children(func() {
 		el := editor.View(r.edit.st).Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1))
 		if r.edit.focusEdit {
@@ -58,76 +65,6 @@ func (r *Reader) editorColumn(spec theme.Spec) {
 		}
 		r.edit.edView = el
 	})
-}
-
-func (r *Reader) previewColumn(spec theme.Spec) {
-	sv := ui.ScrollView().
-		Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Background(spec.Page)).
-		TrackScroll(r.edit.previewScroll)
-	sv.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(24, 24, 48, 24)).Children(func() {
-			ui.Dynamic(func() {
-				_ = r.theme.Get()
-				_ = r.zoom.Get()
-				_ = r.source.Get()
-				_ = r.editTick()
-				r.opts = r.makeOptions()
-				r.md = mdview.View(r.source, r.opts)
-			})
-			ui.Effect(func() {
-				_ = r.source.Get()
-				if r.md != nil {
-					heads := r.md.Headings()
-					r.indexHeads(heads)
-					r.heads.Set(heads)
-				}
-			})
-		})
-	})
-}
-
-func (r *Reader) syncSplitScroll() {
-	if r.edit == nil || r.edit.mode != ModeSplit || r.edit.st == nil || r.edit.syncing {
-		return
-	}
-	st := r.edit.st
-	lines := 1
-	if st.Buffer != nil {
-		lines = st.Buffer.LineCount()
-	}
-	if lines < 1 {
-		lines = 1
-	}
-	first, _ := st.VisibleLines()
-	edFrac := float64(first) / float64(lines)
-	prevMax := r.edit.previewScroll.MaxY()
-	prevFrac := float64(0)
-	if prevMax > 0 {
-		prevFrac = float64(r.edit.previewScroll.Y()) / float64(prevMax)
-	}
-	if abs64(edFrac-prevFrac) < 0.02 {
-		return
-	}
-	r.edit.syncing = true
-	if r.edit.st.Focused() {
-		if prevMax > 0 {
-			r.edit.previewScroll.ScrollTo(0, float32(edFrac)*prevMax)
-		}
-	} else if lines > 1 {
-		st.ScrollTo(int(prevFrac * float64(lines-1)))
-	}
-	ui.Current().After(30*time.Millisecond, func() {
-		if r.edit != nil {
-			r.edit.syncing = false
-		}
-	})
-}
-
-func abs64(v float64) float64 {
-	if v < 0 {
-		return -v
-	}
-	return v
 }
 
 func (r *Reader) editDialogs() {
@@ -230,7 +167,6 @@ func (r *Reader) fillEditMenu(m *ui.Menu) {
 	m.Separator()
 	item("edit")
 	item("source")
-	item("split")
 	auto := "自动保存：关"
 	if r.Autosave() {
 		auto = "自动保存：开"

@@ -94,7 +94,6 @@ func viewMenu(r *reader.Reader, item func(reader.Command) *mygo.MenuItem, cmds m
 		{Label: "书签", Click: func(*mygo.MenuItem, *mygo.Window) { r.ShowMarks() }},
 		item(cmds["theme"]),
 		item(cmds["source"]),
-		item(cmds["split"]),
 		item(cmds["autosave"]),
 	}
 	items = append(items, reader.AppearanceNativeItems(r, item)...)

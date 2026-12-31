@@ -13,7 +13,6 @@ const (
 	ModeRead Mode = iota
 	ModeSource
 	ModeEdit
-	ModeSplit
 )
 
 type phase uint8
@@ -52,6 +51,7 @@ type editSession struct {
 	untitled bool
 
 	st      *editor.State
+	live    *livePreviewState
 	disk    doc.Disk
 	saved   string
 	ownHash [32]byte
@@ -72,7 +72,6 @@ type editSession struct {
 	extraCmd     []Command
 	previewSrc   string
 	previewGen   int
-	syncing      bool
 	focusEdit    bool
 	allowClose   bool
 	autosave     bool
@@ -91,11 +90,11 @@ type editSession struct {
 }
 
 func (m Mode) editing() bool {
-	return m == ModeEdit || m == ModeSplit
+	return m == ModeEdit
 }
 
 func (m Mode) showsEditor() bool {
-	return m == ModeSource || m == ModeEdit || m == ModeSplit
+	return m == ModeSource || m == ModeEdit
 }
 
 func (m Mode) String() string {
@@ -104,8 +103,6 @@ func (m Mode) String() string {
 		return "source"
 	case ModeEdit:
 		return "edit"
-	case ModeSplit:
-		return "split"
 	default:
 		return "read"
 	}
