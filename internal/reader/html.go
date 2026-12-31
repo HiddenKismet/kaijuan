@@ -566,6 +566,7 @@ func htmlListAt(n *html.Node, ordered bool, depth int) string {
 func htmlListItem(li *html.Node, depth int) string {
 	type bit struct {
 		nested bool
+		block  bool
 		text   string
 	}
 	var bits []bit
@@ -581,6 +582,21 @@ func htmlListItem(li *html.Node, depth int) string {
 		if c.Type == html.ElementNode && (strings.EqualFold(c.Data, "ul") || strings.EqualFold(c.Data, "ol")) {
 			flush()
 			bits = append(bits, bit{nested: true, text: strings.TrimRight(htmlListAt(c, strings.EqualFold(c.Data, "ol"), depth+1), "\n")})
+			continue
+		}
+		if c.Type == html.ElementNode && strings.EqualFold(c.Data, "table") {
+			flush()
+			src, _, _ := htmlTable(c)
+			src = strings.TrimSpace(src)
+			if src == "" {
+				continue
+			}
+			pad := strings.Repeat("  ", depth+1)
+			lines := strings.Split(src, "\n")
+			for i := range lines {
+				lines[i] = pad + lines[i]
+			}
+			bits = append(bits, bit{block: true, text: strings.Join(lines, "\n")})
 			continue
 		}
 		if c.Type == html.ElementNode && (strings.EqualFold(c.Data, "p") || strings.EqualFold(c.Data, "div")) {
@@ -601,13 +617,13 @@ func htmlListItem(li *html.Node, depth int) string {
 	var b strings.Builder
 	for i, item := range bits {
 		if i == 0 {
-			if item.nested {
+			if item.nested || item.block {
 				b.WriteByte('\n')
 			}
 			b.WriteString(item.text)
 			continue
 		}
-		if item.nested {
+		if item.nested || item.block {
 			b.WriteByte('\n')
 		} else {
 			b.WriteString("\n\n")
