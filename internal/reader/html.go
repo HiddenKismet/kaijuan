@@ -382,6 +382,14 @@ func htmlMarkdown(n *html.Node) string {
 				b.WriteString(htmlList(c, strings.EqualFold(c.Data, "ol")))
 				b.WriteByte('\n')
 				continue
+			case "table":
+				src, _, _ := htmlTable(c)
+				src = strings.TrimSpace(src)
+				if src != "" {
+					b.WriteString(src)
+					b.WriteString("\n\n")
+				}
+				continue
 			}
 		}
 		b.WriteString(htmlInline(c))
