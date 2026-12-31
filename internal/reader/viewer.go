@@ -210,7 +210,7 @@ func (r *Reader) viewerPane() {
 	moved := ui.NewSignal(false)
 	stage := ui.Box().
 		Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
-			s.Background(s.RGBA(0, 0, 0, 0.78)), s.Overflow(s.Clip),
+			s.Background(s.RGBA(18, 18, 20, 1)), s.Overflow(s.Clip),
 			s.Dynamic(func() s.Attr {
 				if drag.Get() {
 					return s.Cursor(s.CursorGrabbing)
