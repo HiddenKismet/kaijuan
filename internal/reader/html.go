@@ -408,6 +408,11 @@ func htmlMarkdown(n *html.Node) string {
 					b.WriteByte('\n')
 				}
 				continue
+			case "pre":
+				b.WriteString("```\n")
+				b.WriteString(strings.TrimRight(htmlText(c), "\n"))
+				b.WriteString("\n```\n\n")
+				continue
 			}
 		}
 		b.WriteString(htmlInline(c))
