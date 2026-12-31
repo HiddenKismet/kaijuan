@@ -390,6 +390,13 @@ func htmlMarkdown(n *html.Node) string {
 					b.WriteString("\n\n")
 				}
 				continue
+			case "h1", "h2", "h3", "h4", "h5", "h6":
+				level := int(c.Data[1] - '0')
+				b.WriteString(strings.Repeat("#", level))
+				b.WriteByte(' ')
+				b.WriteString(strings.TrimSpace(htmlInlineFlat(c)))
+				b.WriteString("\n\n")
+				continue
 			}
 		}
 		b.WriteString(htmlInline(c))
