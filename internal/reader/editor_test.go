@@ -3,7 +3,6 @@ package reader
 import (
 	"bytes"
 	"encoding/json"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -391,30 +390,27 @@ func TestEditorDraftRecoveryAndAutosavePref(t *testing.T) {
 	}
 }
 
-func TestEditorSplitPreviewAndScreenshot(t *testing.T) {
+func TestEditorSplitRemoved(t *testing.T) {
 	r, tt, _ := openEditorDoc(t, "# 预览标题\n\n一段文字\n")
+	for _, c := range r.ExportedCommands() {
+		if c.ID == "split" {
+			t.Fatalf("unexpected split command: %+v", c)
+		}
+	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyV)
 	tt.Frame()
-	if r.Mode() != ModeSplit {
-		t.Fatalf("mode %s", r.Mode())
+	if r.Mode() != ModeRead {
+		t.Fatalf("expected ModeRead after Ctrl+Shift+V, got %s", r.Mode())
 	}
-	enterEditKeep(t, tt)
+	enterEdit(t, tt)
+	if r.Mode() != ModeEdit {
+		t.Fatalf("expected ModeEdit, got %s", r.Mode())
+	}
 	tt.Type("新")
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
-	if !tt.HasText("预览标题") {
-		t.Fatalf("preview missing: %q", tt.Texts())
-	}
 	if !strings.Contains(r.source.Peek(), "新") {
 		t.Fatalf("preview source stale: %q", r.source.Peek())
-	}
-	f, err := os.Create(filepath.Join(t.TempDir(), "editor-split.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := png.Encode(f, tt.Image()); err != nil {
-		t.Fatal(err)
 	}
 }
 
