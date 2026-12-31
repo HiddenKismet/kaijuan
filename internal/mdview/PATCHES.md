@@ -43,5 +43,5 @@ This package is a copy of MyGo's Markdown view, used under the MIT license in `L
 - `** x **` with spaces just inside the markers still shows as strong.
 - An HTML table can pass a column span for each cell, and a covered cell is left unpainted.
 - An HTML table with a rowspan paints those cells on a grid so the covered rows stay in their columns.
-- `[[wikilinks]]` in ordinary text become links when `Options.WikiLink` is set, without rewriting the source. Code stays text.
+- `[[wikilinks]]` in ordinary text become links when `Options.WikiLink` is set, without rewriting the source. Code stays text, including inline HTML `code`, `kbd`, and `samp`.
 - Footnote references pass `footnote:<label>` to `Options.Preview` so a reader can show the note body.

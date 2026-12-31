@@ -71,7 +71,7 @@ func (sb *spanBuilder) addWikis(n *parser.Inline, s spanStyle) {
 		}
 		raw := text[j+2 : j+2+k]
 		end := j + 4 + k
-		if s.inLink || sb.wiki == nil || !wikiOK(raw) {
+		if s.code || s.inLink || sb.wiki == nil || !wikiOK(raw) {
 			sb.add(text[j:end], n.Start+j, n.Start+end, true, s)
 			i = end
 			continue

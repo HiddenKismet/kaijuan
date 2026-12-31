@@ -86,6 +86,72 @@ func TestWikiLinkIgnoredInCode(t *testing.T) {
 	}
 }
 
+func TestWikiLinkIgnoredInHTMLCode(t *testing.T) {
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	src := "<code>[[note]]</code>\n"
+	if err := os.WriteFile(a, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "note.md"), []byte("# Target\n\nwiki-code-opened\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	joined := strings.Join(tt.Texts(), "\n")
+	if !strings.Contains(joined, "[[note]]") {
+		t.Fatalf("html code wikilink missing: %q", tt.Texts())
+	}
+	clickLink(t, tt, "[[note]]")
+	if tt.HasText("wiki-code-opened") {
+		t.Fatalf("html code wikilink opened a note: %q", tt.Texts())
+	}
+	if filepath.Base(r.path.Peek()) != "a.md" {
+		t.Fatalf("path changed to %q", r.path.Peek())
+	}
+}
+
+func TestMissingPathWikiDoesNotOpenBasename(t *testing.T) {
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	root := t.TempDir()
+	sub := filepath.Join(root, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := filepath.Join(sub, "a.md")
+	if err := os.WriteFile(a, []byte("see [[notes/foo]]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "foo.md"), []byte("# Wrong\n\nopened-wrong-file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	r.OpenFolder(root)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	joined := strings.Join(tt.Texts(), "\n")
+	if !strings.Contains(joined, "notes/foo") && !strings.Contains(joined, "[[notes/foo]]") {
+		t.Fatalf("path wikilink missing: %q", tt.Texts())
+	}
+	label := "notes/foo"
+	if strings.Contains(joined, "[[notes/foo]]") {
+		label = "[[notes/foo]]"
+	}
+	clickLink(t, tt, label)
+	if tt.HasText("opened-wrong-file") {
+		t.Fatalf("missing path wikilink opened basename file: %q", tt.Texts())
+	}
+	if filepath.Base(r.path.Peek()) != "a.md" {
+		t.Fatalf("path changed to %q", r.path.Peek())
+	}
+}
+
 func TestWikiLinkStaysInFolder(t *testing.T) {
 	t.Setenv("MDREADER_CONFIG", t.TempDir())
 	root := t.TempDir()

@@ -473,7 +473,7 @@ func (sb *spanBuilder) size(s spanStyle) float32 {
 // addText adds the text of inline n, exact when it is its source's
 // bytes, else aligned with them, as an escape or an entity is.
 func (sb *spanBuilder) addText(n *parser.Inline, exact bool, s spanStyle) {
-	if exact && sb.wiki != nil && strings.Contains(n.Text, "[[") {
+	if exact && sb.wiki != nil && !s.code && strings.Contains(n.Text, "[[") {
 		sb.addWikis(n, s)
 		return
 	}
