@@ -611,6 +611,13 @@ func (r *Reader) answerLeave(save bool, cancel bool) {
 	} else {
 		r.discardEdits()
 	}
+	r.finishLeave()
+}
+
+func (r *Reader) finishLeave() {
+	if r.edit == nil || r.edit.phase != phaseLeave {
+		return
+	}
 	next := r.edit.pending
 	act := r.edit.leave
 	r.edit.phase = phaseShow

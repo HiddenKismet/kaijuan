@@ -464,6 +464,138 @@ func TestEditorSidebarShortcutWhileEditing(t *testing.T) {
 	}
 }
 
+func TestEditorKeepMineAfterDeleteStaysDismissed(t *testing.T) {
+	r, tt, path := openEditorDoc(t, "# 原文\n")
+	enterEdit(t, tt)
+	tt.Type("改")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("文件已更改") || !tt.HasText("磁盘上的文件已被删除") {
+		t.Fatalf("delete conflict missing: %q", tt.Texts())
+	}
+	if err := tt.Click("保留我的修改"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	if tt.HasText("文件已更改") || tt.HasText("磁盘上的文件已被删除") {
+		t.Fatalf("keep mine reopened delete conflict: %q err=%q", tt.Texts(), r.errText.Peek())
+	}
+	if !r.Dirty() || !strings.Contains(r.currentEditSource(), "改") {
+		t.Fatalf("kept edits lost: dirty=%v src=%q", r.Dirty(), r.currentEditSource())
+	}
+	if !r.SaveTo(path) {
+		t.Fatalf("save after keep mine failed: %q", r.errText.Peek())
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(got), "改") {
+		t.Fatalf("recreated file %q %v", got, err)
+	}
+}
+
+func TestEditorUntitledLeaveSaveContinues(t *testing.T) {
+	dir := t.TempDir()
+	saved := filepath.Join(dir, "untitled.md")
+	other := filepath.Join(dir, "other.md")
+	if err := os.WriteFile(other, []byte("# 另一份\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	r := New(Options{Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyN)
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
+	tt.Type("草稿文字")
+	r.Open(other, false)
+	tt.Frame()
+	if !tt.HasText("保存修改？") {
+		t.Fatalf("leave prompt missing: %q", tt.Texts())
+	}
+	r.edit.pickSaveAs = func() (string, bool) { return "", false }
+	if err := tt.Click("保存"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("保存修改？") {
+		t.Fatalf("cancel save as closed the prompt: %q", tt.Texts())
+	}
+	if !strings.Contains(r.currentEditSource(), "草稿文字") {
+		t.Fatalf("cancel save as lost text: %q", r.currentEditSource())
+	}
+	if samePath(r.path.Peek(), other) {
+		t.Fatal("cancel save as left the untitled document")
+	}
+	r.edit.pickSaveAs = func() (string, bool) { return saved, true }
+	if err := tt.Click("保存"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("保存修改？") {
+		t.Fatalf("leave prompt stayed after save as: %q", tt.Texts())
+	}
+	if !samePath(r.path.Peek(), other) || !tt.HasText("另一份") {
+		t.Fatalf("leave did not continue: path=%q texts=%q", r.path.Peek(), tt.Texts())
+	}
+	got, err := os.ReadFile(saved)
+	if err != nil || !strings.Contains(string(got), "草稿文字") {
+		t.Fatalf("save as missing: %q %v", got, err)
+	}
+}
+
+func TestEditorEmptyDraftIsOffered(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("MDREADER_CONFIG", cfg)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "empty.md")
+	if err := os.WriteFile(path, []byte("# 还在磁盘上\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: path, Persist: true})
+	tt := ui.NewTester(r.View, 1100, 760)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	enterEdit(t, tt)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyDelete)
+	tt.Frame()
+	if r.currentEditSource() != "" {
+		t.Fatalf("text not cleared: %q", r.currentEditSource())
+	}
+	r.Close()
+	tt.Close()
+
+	restored := New(Options{Persist: true})
+	t.Cleanup(restored.Close)
+	rt := ui.NewTester(restored.View, 1100, 760)
+	t.Cleanup(rt.Close)
+	rt.SetLocale("zh-Hans")
+	rt.Frame()
+	if !rt.HasText("恢复未保存的草稿") {
+		t.Fatalf("empty draft not offered: %q src=%q", rt.Texts(), restored.source.Peek())
+	}
+	if err := rt.Click("恢复"); err != nil {
+		t.Fatal(err)
+	}
+	rt.Frame()
+	if restored.currentEditSource() != "" {
+		t.Fatalf("empty draft not restored: %q", restored.currentEditSource())
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "# 还在磁盘上\n" {
+		t.Fatalf("disk overwritten by restore: %q %v", got, err)
+	}
+}
+
 func openEditorDoc(t *testing.T, src string) (*Reader, *ui.Tester, string) {
 	t.Helper()
 	t.Setenv("MDREADER_CONFIG", t.TempDir())

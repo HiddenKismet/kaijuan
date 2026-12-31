@@ -69,22 +69,37 @@ func (r *Reader) Save() {
 }
 
 func (r *Reader) SaveAs() {
+	if r.edit != nil && r.edit.pickSaveAs != nil {
+		path, ok := r.edit.pickSaveAs()
+		r.finishSaveAs(path, ok)
+		return
+	}
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:  r.win,
 			Title:   "另存为",
 			Filters: []mygo.FileFilter{{Name: "Markdown", Extensions: []string{"md", "markdown", "mdown"}}},
 		})
-		if err != nil || path == "" {
-			return
-		}
-		run := func() { r.SaveTo(path) }
+		ok := err == nil && path != ""
+		run := func() { r.finishSaveAs(path, ok) }
 		if r.post != nil {
 			r.post(run)
 			return
 		}
 		run()
 	}()
+}
+
+func (r *Reader) finishSaveAs(path string, ok bool) {
+	if !ok || path == "" {
+		return
+	}
+	if !r.SaveTo(path) {
+		return
+	}
+	if r.edit != nil && r.edit.phase == phaseLeave {
+		r.finishLeave()
+	}
 }
 
 func (r *Reader) SaveTo(path string) bool {
@@ -134,6 +149,8 @@ func (r *Reader) SaveTo(path string) bool {
 	r.path.Set(path)
 	r.dir = filepath.Dir(path)
 	r.edit.untitled = false
+	r.edit.diskGone = false
+	r.edit.diskGoneKept = false
 	r.noteDisk()
 	r.noteFileID(path)
 	r.last = path
@@ -164,7 +181,7 @@ func (r *Reader) saveCurrent() bool {
 		return false
 	}
 	if r.path.Peek() == "" {
-		if r.win == nil {
+		if r.win == nil && (r.edit.pickSaveAs == nil) {
 			r.setErr("请先另存为")
 			return false
 		}
@@ -267,7 +284,10 @@ func (r *Reader) offerDrafts() {
 			continue
 		}
 		var d draft
-		if json.Unmarshal(b, &d) != nil || d.Source == "" {
+		if json.Unmarshal(b, &d) != nil {
+			continue
+		}
+		if d.Path == "" && d.Source == "" && d.Encoding == "" {
 			continue
 		}
 		drafts = append(drafts, d)
@@ -357,6 +377,9 @@ func (r *Reader) editBeforeDisk() bool {
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
+		if r.edit.diskGoneKept {
+			return true
+		}
 		r.edit.diskGone = true
 		r.edit.diskText = ""
 		r.raiseConflict()
@@ -364,6 +387,7 @@ func (r *Reader) editBeforeDisk() bool {
 	}
 	sum := doc.HashBytes(raw)
 	if sum == r.edit.ownHash || sum == r.edit.diskRaw {
+		r.edit.diskGoneKept = false
 		return true
 	}
 	src, _, _, err := doc.DecodeBOM(raw)
@@ -373,9 +397,11 @@ func (r *Reader) editBeforeDisk() bool {
 	}
 	if src == r.currentEditSource() || src == r.edit.saved {
 		r.edit.diskRaw = sum
+		r.edit.diskGoneKept = false
 		return true
 	}
 	r.edit.diskGone = false
+	r.edit.diskGoneKept = false
 	r.edit.diskText = src
 	r.edit.diskRaw = sum
 	r.raiseConflict()
@@ -403,6 +429,10 @@ func (r *Reader) keepMine() {
 		if raw, err := os.ReadFile(path); err == nil {
 			r.edit.diskRaw = doc.HashBytes(raw)
 			r.edit.diskGone = false
+			r.edit.diskGoneKept = false
+		} else if os.IsNotExist(err) {
+			r.edit.diskGone = true
+			r.edit.diskGoneKept = true
 		}
 	}
 	r.clearErr()
@@ -441,6 +471,9 @@ func (r *Reader) diskStillOurs(path string) bool {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) && r.editDirty() {
+			if r.edit.diskGoneKept {
+				return true
+			}
 			r.edit.diskGone = true
 			r.edit.diskText = ""
 			r.raiseConflict()

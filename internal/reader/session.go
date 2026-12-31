@@ -63,19 +63,21 @@ type editSession struct {
 	leaveKeep bool
 	leaveHref string
 
-	drafts     []draft
-	draft      draft
-	diskText   string
-	diskGone   bool
-	extraBind  []editor.Binding
-	extraCmd   []Command
-	previewSrc string
-	previewGen int
-	syncing    bool
-	focusEdit  bool
-	allowClose bool
-	autosave   bool
-	encErr     string
+	drafts       []draft
+	draft        draft
+	diskText     string
+	diskGone     bool
+	diskGoneKept bool
+	extraBind    []editor.Binding
+	extraCmd     []Command
+	previewSrc   string
+	previewGen   int
+	syncing      bool
+	focusEdit    bool
+	allowClose   bool
+	autosave     bool
+	encErr       string
+	pickSaveAs   func() (string, bool)
 
 	tick          *ui.Signal[int]
 	pane          *ui.Signal[int]
