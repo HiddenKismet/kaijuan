@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"mdreader/internal/mdview"
 	"mdreader/internal/theme"
@@ -38,14 +39,16 @@ type exportState struct {
 }
 
 type exportJob struct {
-	src    string
-	theme  string
-	dir    string
-	saveTo string
-	zoom   float32
-	line   float32
-	width  float32
-	dark   bool
+	src      string
+	theme    string
+	dir      string
+	saveTo   string
+	zoom     float32
+	line     float32
+	width    float32
+	dark     bool
+	wrapCode bool
+	breaks   bool
 }
 
 func newExport() *exportState { return &exportState{} }
@@ -96,12 +99,17 @@ func (r *Reader) scheduleExport(selection string, selectionOnly bool) {
 		r.setErr("请先选中要导出的内容")
 		return
 	}
-	job := r.snapshotExport(selection)
 	if r.export != nil {
 		r.export.mu.Lock()
+		if r.export.busy {
+			r.export.mu.Unlock()
+			r.setErr("正在导出图片，请稍候")
+			return
+		}
 		r.export.busy = true
 		r.export.mu.Unlock()
 	}
+	job := r.snapshotExport(selection)
 	go r.runExport(job)
 }
 
@@ -112,18 +120,32 @@ func (r *Reader) snapshotExport(selection string) exportJob {
 	}
 	saveTo := ""
 	if r.export != nil {
+		r.export.mu.Lock()
 		saveTo = r.export.saveTo
+		r.export.mu.Unlock()
+	}
+	wrapCode := false
+	breaks := false
+	if r.look != nil {
+		if r.look.wrap != nil {
+			wrapCode = r.look.wrap.Peek()
+		}
+		if r.look.breaks != nil {
+			breaks = r.look.breaks.Peek()
+		}
 	}
 	themeName := r.theme.Peek()
 	return exportJob{
-		src:    src,
-		theme:  themeName,
-		dir:    r.imageDir(),
-		saveTo: saveTo,
-		zoom:   r.zoom.Peek(),
-		line:   r.line.Peek(),
-		width:  r.exportPageWidth(),
-		dark:   theme.Parse(themeName) == theme.Dark,
+		src:      src,
+		theme:    themeName,
+		dir:      r.imageDir(),
+		saveTo:   saveTo,
+		zoom:     r.zoom.Peek(),
+		line:     r.line.Peek(),
+		width:    r.exportPageWidth(),
+		dark:     theme.Parse(themeName) == theme.Dark,
+		wrapCode: wrapCode,
+		breaks:   breaks,
 	}
 }
 
@@ -170,7 +192,9 @@ func (r *Reader) finishExport(job exportJob, img *image.RGBA, err error) {
 			err = fmt.Errorf("无法保存图片：%s", werr.Error())
 			img = nil
 		} else if r.export != nil {
+			r.export.mu.Lock()
 			r.export.last = job.saveTo
+			r.export.mu.Unlock()
 		}
 	}
 	done := func() {
@@ -210,16 +234,15 @@ func (r *Reader) saveExportDialog(img *image.RGBA) {
 			DefaultPath: name,
 			Filters:     []mygo.FileFilter{{Name: "PNG 图片", Extensions: []string{"png"}}},
 		})
+		if err == nil && path != "" {
+			err = writeExportPNG(path, img)
+		}
 		done := func() {
 			if err != nil {
 				r.setErr("无法保存图片：" + err.Error())
 				return
 			}
 			if path == "" {
-				return
-			}
-			if err := writeExportPNG(path, img); err != nil {
-				r.setErr("无法保存图片：" + err.Error())
 				return
 			}
 			r.clearErr()
@@ -233,15 +256,32 @@ func (r *Reader) saveExportDialog(img *image.RGBA) {
 }
 
 func writeExportPNG(path string, img image.Image) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil && filepath.Dir(path) != "." {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil && dir != "." {
 		return err
 	}
-	f, err := os.Create(path)
+	tmp, err := os.CreateTemp(dir, ".export-*.png")
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	return png.Encode(f, img)
+	tmpName := tmp.Name()
+	cleanup := func() {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+	}
+	if err := png.Encode(tmp, img); err != nil {
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		_ = os.Remove(tmpName)
+		return err
+	}
+	return nil
 }
 
 func (r *Reader) renderExport(selection string) (*image.RGBA, error) {
@@ -261,8 +301,6 @@ func (r *Reader) renderExportJob(job exportJob) (img *image.RGBA, err error) {
 	width := job.width
 	themeName := job.theme
 	zoom := job.zoom
-	line := job.line
-	dir := job.dir
 	dark := job.dark
 
 	var pending atomic.Int32
@@ -277,7 +315,7 @@ func (r *Reader) renderExportJob(job exportJob) (img *image.RGBA, err error) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(spec.Page), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(pad, pad, exportBottomPad, pad)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(spec.FontSize*exportZoom(zoom)*theme.WideMeasure)).Children(func() {
-					o := r.exportOptions(themeName, zoom, line, dir, &pending)
+					o := r.exportOptions(job, &pending)
 					doc = mdview.View(text, o)
 				})
 			})
@@ -344,23 +382,67 @@ func (r *Reader) exportPageWidth() float32 {
 	return w
 }
 
-func (r *Reader) exportOptions(themeName string, zoom, line float32, dir string, pending *atomic.Int32) *mdview.Options {
-	spec := theme.Of(theme.Parse(themeName))
+func (r *Reader) exportOptions(job exportJob, pending *atomic.Int32) *mdview.Options {
+	spec := theme.Of(theme.Parse(job.theme))
+	zoom := exportZoom(job.zoom)
 	md := *spec.Markdown
-	md.FontSize = spec.FontSize * exportZoom(zoom)
-	md.LineHeight = line
-	o := r.makeOptions()
-	o.Theme = &md
-	o.OnLink = func(string) bool { return true }
-	o.Menu = nil
-	o.Anchor = nil
-	o.OnLaidOut = nil
-	o.LoadImage = func(raw string) (ui.ImageSource, error) {
-		pending.Add(1)
-		defer pending.Add(-1)
-		return r.images.Load(raw, dir)
+	md.FontSize = spec.FontSize * zoom
+	md.LineHeight = job.line
+	var htmlOpts func() *mdview.Options
+	env := htmlEnv{
+		spec:    spec,
+		zoom:    zoom,
+		dir:     job.dir,
+		breaks:  job.breaks,
+		pending: pending,
 	}
-	return o
+	makeOpts := func(ext parser.Extensions) *mdview.Options {
+		o := &mdview.Options{
+			Theme:  &md,
+			OnLink: func(string) bool { return true },
+			LoadImage: func(raw string) (ui.ImageSource, error) {
+				pending.Add(1)
+				defer pending.Add(-1)
+				return r.images.Load(raw, job.dir)
+			},
+			Math: func(tex string) {
+				r.showMathWith(tex, md.FontSize*1.2, spec)
+			},
+			InlineMath: func(tex string, size float32) (mdview.InlineObject, bool) {
+				return r.inlineMathWith(tex, size, spec)
+			},
+			HTML: func(html string) {
+				r.renderHTMLWith(html, env)
+			},
+			AnchorBlock: func(d *parser.Document, name string) int {
+				return headingAnchorBlock(d, name)
+			},
+			Code: map[string]func(*mdview.CodeBlockView){
+				"mermaid": func(b *mdview.CodeBlockView) {
+					ui.Dynamic(func() {
+						if b.Open() {
+							mdview.DefaultCodeBlock(b)
+							return
+						}
+						r.showDiagramWith(b.Code(), spec, zoom)
+					})
+				},
+			},
+			WrapCode:           job.wrapCode,
+			PreserveLineBreaks: job.breaks,
+			Extensions:         ext,
+		}
+		o.EnableFrontmatter()
+		return o
+	}
+	htmlOpts = func() *mdview.Options {
+		o := makeOpts((parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter) &^ (parser.ExtMath | parser.ExtDollarMath))
+		o.ShareSelection = true
+		o.HonorOrderedNumbers = true
+		return o
+	}
+	env.options = htmlOpts
+	return makeOpts(parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter)
 }
 
 func waitExport(tt *ui.Tester, pending *atomic.Int32, doc **mdview.ViewElement) error {
