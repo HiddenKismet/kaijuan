@@ -58,6 +58,7 @@ func (r *Reader) fillDocMenu(m *ui.Menu, selection string) {
 		r.addExportMenu(m, sel)
 	}
 	m.Item("查找").Trailing("Ctrl+F").OnClick(r.OpenFind)
+	r.fillMarkDocMenu(m, sel)
 	if p := r.path.Peek(); p != "" {
 		c := ui.Current()
 		m.Separator()

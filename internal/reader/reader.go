@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	marks      *bookmarkState
 	links      *linkState
 	search     *searchState
 	export     *exportState
@@ -168,6 +169,7 @@ func New(o Options) *Reader {
 	r.loadAppearance(st.Theme)
 	r.loadFilesPrefs()
 	r.found = r.newHighlight()
+	r.initMarks()
 	r.initLinks()
 	r.initSearch()
 	r.loadNav()
@@ -211,6 +213,7 @@ func (r *Reader) Close() {
 	r.navRemember()
 	r.saveNav()
 	r.save()
+	r.saveMarks()
 }
 
 func (r *Reader) Attach(win *mygo.Window, post func(func())) {
@@ -237,6 +240,7 @@ func (r *Reader) showWelcome() {
 }
 
 func (r *Reader) rebuildFiles() {
+	r.retargetMarks()
 	r.rebuildSidebarFiles()
 }
 
@@ -271,6 +275,7 @@ func (r *Reader) setSource(src string) {
 	r.words.Set(doc.WordCount(src))
 	r.line.Set(theme.LineHeightFor(src))
 	r.headBox = map[int]ui.Element{}
+	r.rematchMarks()
 }
 
 func (r *Reader) Open(path string, keepScroll bool) {
@@ -763,6 +768,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 		},
 		OnLaidOut: func(i int, el ui.Element) {
 			r.headBox[i] = el
+			r.noteMarkBlock(i, el)
 		},
 		Code: map[string]func(*mdview.CodeBlockView){
 			"mermaid": func(b *mdview.CodeBlockView) {
