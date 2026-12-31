@@ -491,6 +491,9 @@ func (r *Reader) closeFind() {
 }
 
 func (r *Reader) ToggleSidebar() {
+	if r.fullscreenLocksSidebars() {
+		return
+	}
 	on := !(r.left.Peek() || r.right.Peek())
 	r.left.Set(on)
 	r.right.Set(on)
@@ -514,6 +517,9 @@ func (r *Reader) windowWidth() float32 {
 }
 
 func (r *Reader) ToggleLeft() {
+	if r.fullscreenLocksSidebars() {
+		return
+	}
 	w := r.windowWidth()
 	if w > 0 && w < 720 {
 		r.leftOver.Set(!r.leftOver.Peek())
@@ -526,6 +532,9 @@ func (r *Reader) ToggleLeft() {
 }
 
 func (r *Reader) ToggleRight() {
+	if r.fullscreenLocksSidebars() {
+		return
+	}
 	w := r.windowWidth()
 	if w > 0 && w < 960 {
 		r.rightOver.Set(!r.rightOver.Peek())

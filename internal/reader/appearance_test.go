@@ -84,6 +84,48 @@ func TestNativeMenuRefreshesAfterThemeAndFullscreen(t *testing.T) {
 	}
 }
 
+func TestFullscreenIgnoresSidebarToggles(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("MDREADER_CONFIG", cfg)
+	r := New(Options{Persist: true})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1280, 840)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !r.left.Peek() || !r.right.Peek() {
+		t.Fatal("sidebars were not open at start")
+	}
+	tt.Key(0, ui.KeyF11)
+	tt.Frame()
+	if err := tt.Click("文件列表"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	st := LoadSettings()
+	if !st.Left || !r.left.Peek() {
+		t.Fatalf("fullscreen sidebar toggle rewrote left: settings=%v live=%v", st.Left, r.left.Peek())
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
+	tt.Frame()
+	st = LoadSettings()
+	if !st.Left || !r.left.Peek() {
+		t.Fatalf("Ctrl+Shift+B rewrote left in fullscreen: settings=%v live=%v", st.Left, r.left.Peek())
+	}
+	if err := tt.Click("大纲"); err != nil {
+		t.Fatal(err)
+	}
+	st = LoadSettings()
+	if !st.Right || !r.right.Peek() {
+		t.Fatalf("fullscreen outline toggle rewrote right: settings=%v live=%v", st.Right, r.right.Peek())
+	}
+	tt.Key(0, ui.KeyF11)
+	tt.Frame()
+	if !r.left.Peek() || !tt.HasText("打开文件或文件夹后，这里列出目录。") {
+		t.Fatalf("left sidebar missing after fullscreen: left=%v texts=%q", r.left.Peek(), tt.Texts())
+	}
+}
+
 func TestFollowSystemThemeTracksIsDark(t *testing.T) {
 	t.Setenv("MDREADER_CONFIG", t.TempDir())
 	dark := false

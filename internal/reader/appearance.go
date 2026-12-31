@@ -358,6 +358,10 @@ func (r *Reader) sidebarsHidden() bool {
 	return r.look != nil && r.look.full.Get()
 }
 
+func (r *Reader) fullscreenLocksSidebars() bool {
+	return r.look != nil && r.look.full.Peek()
+}
+
 func (r *Reader) ToggleWrapCode() {
 	if r.look == nil {
 		r.loadAppearance(r.theme.Peek())
