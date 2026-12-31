@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	spots      navState
 	filesUI    *filesUI
 	viewer     *ui.Signal[viewerState]
 }
@@ -161,6 +162,7 @@ func New(o Options) *Reader {
 	}
 	r.loadFilesPrefs()
 	r.found = r.newHighlight()
+	r.loadNav()
 	if o.Path != "" {
 		r.Open(o.Path, false)
 	} else if o.Persist {
@@ -196,6 +198,8 @@ func (r *Reader) RecentFiles() []string {
 
 func (r *Reader) Close() {
 	r.closed = true
+	r.navRemember()
+	r.saveNav()
 	r.save()
 }
 
@@ -285,11 +289,12 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	}
 	same := r.path.Peek() != "" && samePath(path, r.path.Peek())
 	keep := keepScroll || (same && r.anchor.Peek() == "")
+	r.navLeave()
 	y := float32(0)
 	if keep {
 		y = r.scroll.Y()
 	}
-	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) {
+	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) && !r.spots.stepping {
 		r.history.SetScroll(r.scroll.Y())
 	}
 	r.path.Set(d.Path)
@@ -329,6 +334,10 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		r.restoreScroll(y)
 	} else if r.anchor.Peek() == "" {
 		r.scroll.ScrollTo(0, 0)
+	}
+	r.navArrive()
+	if r.persist {
+		r.saveNav()
 	}
 	r.retitle()
 }
@@ -490,6 +499,8 @@ func (r *Reader) ToggleSidebar() {
 	r.left.Set(on)
 	r.right.Set(on)
 	r.sidebar.Set(on)
+	r.navHoldPlace()
+	r.navReflow()
 	r.save()
 }
 
@@ -517,6 +528,8 @@ func (r *Reader) ToggleLeft() {
 	r.left.Set(!r.left.Peek())
 	r.leftOver.Set(false)
 	r.sidebar.Set(r.left.Peek() || r.right.Peek())
+	r.navHoldPlace()
+	r.navReflow()
 	r.save()
 }
 
@@ -532,6 +545,8 @@ func (r *Reader) ToggleRight() {
 	r.right.Set(!r.right.Peek())
 	r.rightOver.Set(false)
 	r.sidebar.Set(r.left.Peek() || r.right.Peek())
+	r.navHoldPlace()
+	r.navReflow()
 	r.save()
 }
 
@@ -555,8 +570,10 @@ func (r *Reader) setZoom(z float32) {
 	if z > 3 {
 		z = 3
 	}
+	r.navHoldZoom()
 	r.zoom.Set(z)
 	r.zoomHUD.Set(z < 0.995 || z > 1.005)
+	r.navReflow()
 	r.save()
 }
 
@@ -579,10 +596,14 @@ func (r *Reader) Forward() {
 func (r *Reader) stepHistory(move, undo func() string) {
 	anchor := r.anchor.Peek()
 	r.anchor.Set("")
+	r.navBeginStep()
+	defer r.navEndStep()
 	r.history.SetScroll(r.scroll.Y())
 	target := move()
 	r.Open(target, false)
 	if samePath(r.path.Peek(), target) {
+		r.spots.pending = nil
+		r.spots.hold = false
 		r.restoreScroll(r.history.Scroll())
 		return
 	}
@@ -593,7 +614,9 @@ func (r *Reader) stepHistory(move, undo func() string) {
 func (r *Reader) Follow(href string) bool {
 	link := doc.Resolve(r.path.Peek(), href)
 	switch link.Kind {
-	case doc.KindAnchor, doc.KindExternal:
+	case doc.KindAnchor:
+		return r.followHash(href)
+	case doc.KindExternal:
 		return false
 	case doc.KindLocalDoc:
 		before := r.path.Peek()
@@ -648,6 +671,7 @@ func (r *Reader) save() {
 		LastFolder: r.rootDir,
 		Recent:     r.recent.Peek(),
 	})
+	r.saveNav()
 	r.saveFilesPrefs()
 }
 

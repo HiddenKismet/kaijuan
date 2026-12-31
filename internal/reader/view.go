@@ -22,6 +22,7 @@ func (r *Reader) View() {
 	c := ui.Current()
 	r.post = c.Post
 	r.viewW.Set(c.Size().Get().Width)
+	r.navWidth(c.Size().Get().Width)
 	r.bindShortcuts()
 	r.armWatch()
 	ui.Watch(r.finding.Get, func(open, _ bool) {
@@ -437,10 +438,7 @@ func (r *Reader) outlineRow(h mdview.Heading) {
 			return s.Background(s.Transparent)
 		}), s.Hover(s.Background(s.Palette.SurfaceHover)), hoverMotion()).
 		OnClick(func() {
-			if r.md != nil {
-				r.md.ScrollToAnchor(h.Anchor)
-			}
-			r.rightOver.Set(false)
+			r.jumpOutline(h.Anchor)
 		}).
 		Label(h.Text).
 		Children(func() {
@@ -704,6 +702,7 @@ func (r *Reader) documentPane() {
 				ui.Effect(func() {
 					_ = r.scroll.Y()
 					r.trackSection()
+					r.navLayout()
 				})
 				ui.Watch(r.query.Get, func(string, string) {
 					r.match.Set(0)
