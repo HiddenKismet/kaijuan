@@ -57,7 +57,7 @@ func (r *Reader) exportCommands() []Command {
 		Shortcut: "Ctrl+Shift+X",
 		Mods:     ui.Cmd | ui.Shift,
 		Key:      ui.KeyX,
-		Run:      r.ExportPNG,
+		Run:      r.ExportShortcut,
 	}}
 }
 
@@ -74,13 +74,16 @@ func (r *Reader) addExportMenu(m *ui.Menu, selection string) {
 
 func (r *Reader) ExportMenuItems() []*mygo.MenuItem {
 	return []*mygo.MenuItem{{
-		Label:       "导出为图片",
-		Accelerator: "CmdOrCtrl+Shift+X",
-		Click:       func(*mygo.MenuItem, *mygo.Window) { r.ExportPNG() },
+		Label: "导出为图片",
+		Click: func(*mygo.MenuItem, *mygo.Window) { r.ExportPNG() },
 	}}
 }
 
 func (r *Reader) ExportPNG() {
+	r.scheduleExport("", false)
+}
+
+func (r *Reader) ExportShortcut() {
 	r.scheduleExport(r.currentSelection(), false)
 }
 
@@ -324,14 +327,15 @@ func exportZoom(z float32) float32 {
 }
 
 func (r *Reader) exportPageWidth() float32 {
-	w := r.windowWidth()
-	if w <= 0 {
-		w = exportFallbackW
+	win := r.windowWidth()
+	if win <= 0 {
+		win = exportFallbackW
 	}
-	if r.left.Peek() && w >= 720 {
+	w := win
+	if r.left.Peek() && win >= 720 {
 		w -= 241
 	}
-	if r.right.Peek() && w >= 960 {
+	if r.right.Peek() && win >= 960 {
 		w -= 261
 	}
 	if w < exportMinWidth {

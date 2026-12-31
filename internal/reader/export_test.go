@@ -267,6 +267,102 @@ func TestExportMenuShortcutAndContext(t *testing.T) {
 	}
 }
 
+func TestExportWidthMatchesLivePageAt1100(t *testing.T) {
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	demo, err := filepath.Abs(filepath.Join("..", "..", "samples", "demo.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: demo, Persist: false})
+	t.Cleanup(r.Close)
+	live := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(live.Close)
+	live.SetLocale("zh-Hans")
+	live.Frame()
+	if !r.left.Peek() || !r.right.Peek() {
+		t.Fatal("need both sidebars open")
+	}
+	box, ok := live.Find("这是一份覆盖常用语法的阅读样例。打开后可以直接滚动、查找和跳转大纲。")
+	if !ok {
+		t.Fatal("intro missing")
+	}
+	if box.H < 40 {
+		t.Fatalf("live intro did not wrap at 1100: %+v", box)
+	}
+	out := filepath.Join(t.TempDir(), "width.png")
+	r.export.saveTo = out
+	r.ExportPNG()
+	waitExportFile(t, live, r, out)
+	img := readExportPNG(t, out)
+	want := 1100 - 241 - 261
+	if img.Bounds().Dx() != want {
+		t.Fatalf("export width %d, live page %d", img.Bounds().Dx(), want)
+	}
+}
+
+func TestExportMenuIgnoresSelection(t *testing.T) {
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	demo, err := filepath.Abs(filepath.Join("..", "..", "samples", "demo.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: demo, Persist: false})
+	t.Cleanup(r.Close)
+	live := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(live.Close)
+	live.SetLocale("zh-Hans")
+	live.Frame()
+
+	full := filepath.Join(t.TempDir(), "full.png")
+	r.export.saveTo = full
+	r.ExportPNG()
+	waitExportFile(t, live, r, full)
+	fullH := readExportPNG(t, full).Bounds().Dy()
+
+	box, ok := live.Find("这是一份覆盖常用语法的阅读样例。打开后可以直接滚动、查找和跳转大纲。")
+	if !ok {
+		t.Fatal("intro missing")
+	}
+	live.Drag(ui.Point{X: box.X + 4, Y: box.Y + box.H/2}, ui.Point{X: box.X + box.W - 4, Y: box.Y + box.H/2})
+	live.Frame()
+	if r.currentSelection() == "" {
+		t.Fatal("selection empty after drag")
+	}
+
+	menuOut := filepath.Join(t.TempDir(), "menu-sel.png")
+	r.export.saveTo = menuOut
+	if err := live.Click("菜单"); err != nil {
+		t.Fatal(err)
+	}
+	live.Frame()
+	if err := live.ChooseMenuItem("导出为图片"); err != nil {
+		t.Fatal(err)
+	}
+	waitExportFile(t, live, r, menuOut)
+	menuH := readExportPNG(t, menuOut).Bounds().Dy()
+	if menuH < fullH-20 {
+		t.Fatalf("title menu exported selection height %d, whole document %d", menuH, fullH)
+	}
+
+	nativeOut := filepath.Join(t.TempDir(), "native-sel.png")
+	r.export.saveTo = nativeOut
+	r.ExportMenuItems()[0].Click(nil, nil)
+	waitExportFile(t, live, r, nativeOut)
+	nativeH := readExportPNG(t, nativeOut).Bounds().Dy()
+	if nativeH < fullH-20 {
+		t.Fatalf("native menu exported selection height %d, whole document %d", nativeH, fullH)
+	}
+
+	short := filepath.Join(t.TempDir(), "shortcut-sel.png")
+	r.export.saveTo = short
+	live.Key(ui.Cmd|ui.Shift, ui.KeyX)
+	waitExportFile(t, live, r, short)
+	shortH := readExportPNG(t, short).Bounds().Dy()
+	if shortH >= fullH-20 {
+		t.Fatalf("Ctrl+Shift+X exported whole document height %d, want selection", shortH)
+	}
+}
+
 func TestExportEmptyDocument(t *testing.T) {
 	t.Setenv("MDREADER_CONFIG", t.TempDir())
 	r := New(Options{Persist: false})
