@@ -397,6 +397,17 @@ func htmlMarkdown(n *html.Node) string {
 				b.WriteString(strings.TrimSpace(htmlInlineFlat(c)))
 				b.WriteString("\n\n")
 				continue
+			case "blockquote":
+				inner := strings.TrimSpace(htmlMarkdown(c))
+				if inner != "" {
+					for _, line := range strings.Split(inner, "\n") {
+						b.WriteString("> ")
+						b.WriteString(line)
+						b.WriteByte('\n')
+					}
+					b.WriteByte('\n')
+				}
+				continue
 			}
 		}
 		b.WriteString(htmlInline(c))
