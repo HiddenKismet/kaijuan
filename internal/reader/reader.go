@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	search     *searchState
 	export     *exportState
 	look       *appearance
 	spots      navState
@@ -166,6 +167,7 @@ func New(o Options) *Reader {
 	r.loadAppearance(st.Theme)
 	r.loadFilesPrefs()
 	r.found = r.newHighlight()
+	r.initSearch()
 	r.loadNav()
 	if o.Path != "" {
 		r.Open(o.Path, false)
@@ -201,6 +203,7 @@ func (r *Reader) RecentFiles() []string {
 }
 
 func (r *Reader) Close() {
+	r.stopSearch()
 	r.closed = true
 	r.unbindAppearance()
 	r.navRemember()

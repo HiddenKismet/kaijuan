@@ -67,9 +67,12 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			{Role: mygo.RoleCopy},
 			{Role: mygo.RoleSelectAll},
 			item(cmds["find"]),
+			item(cmds["quick-open"]),
+			item(cmds["folder-search"]),
 		}},
 		{Label: "查看", Submenu: viewMenu(r, item, cmds)},
 		{Label: "转到", Submenu: append([]*mygo.MenuItem{
+			item(cmds["quick-open"]),
 			item(cmds["back"]),
 			item(cmds["forward"]),
 		}, reader.FilesGotoItems(r)...)},
