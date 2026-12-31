@@ -86,25 +86,25 @@ func (r *Reader) View() {
 				ui.Overlay(func() {
 					ui.Text(func() string {
 						return fmt.Sprintf("%d\u00a0%%", int(r.zoom.Get()*100+0.5))
-					}).Style(s.Position(s.Absolute), s.Top(44), s.Right(18), s.Padding(4, 8), s.Radius(8),
+					}).Style(s.Position(s.Absolute), s.Dynamic(func() s.Attr { return s.Top(r.chromeBottom() + 8) }), s.Right(18), s.Padding(4, 8), s.Radius(8),
 						s.Background(s.Palette.Surface), s.FontSize(theme.SizeCaption), s.TextColor(s.Palette.TextMuted),
 						s.FontFeatures("tnum"), s.LineHeight(1.35))
 				})
 			})
 			ui.Show(r.leftOverlay, func() {
 				ui.Overlay(func() {
-					ui.Box().Style(s.Position(s.Absolute), s.Top(36), s.Left(0), s.Right(0), s.Bottom(0)).
+					ui.Box().Style(s.Position(s.Absolute), s.Dynamic(r.overlayTop), s.Left(0), s.Right(0), s.Bottom(0)).
 						OnClick(func() { r.leftOver.Set(false) })
-					ui.Row().Style(s.Position(s.Absolute), s.Top(36), s.Left(0), s.Bottom(0), s.Width(240)).Children(func() {
+					ui.Row().Style(s.Position(s.Absolute), s.Dynamic(r.overlayTop), s.Left(0), s.Bottom(0), s.Width(240)).Children(func() {
 						r.filesPane()
 					})
 				})
 			})
 			ui.Show(r.rightOverlay, func() {
 				ui.Overlay(func() {
-					ui.Box().Style(s.Position(s.Absolute), s.Top(36), s.Left(0), s.Right(0), s.Bottom(0)).
+					ui.Box().Style(s.Position(s.Absolute), s.Dynamic(r.overlayTop), s.Left(0), s.Right(0), s.Bottom(0)).
 						OnClick(func() { r.rightOver.Set(false) })
-					ui.Row().Style(s.Position(s.Absolute), s.Top(36), s.Right(0), s.Bottom(0), s.Width(260)).Children(func() {
+					ui.Row().Style(s.Position(s.Absolute), s.Dynamic(r.overlayTop), s.Right(0), s.Bottom(0), s.Width(260)).Children(func() {
 						r.sidePane()
 					})
 				})

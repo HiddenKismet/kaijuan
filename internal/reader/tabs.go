@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mdreader/internal/doc"
@@ -24,9 +25,10 @@ type tabSet struct {
 	items     []tab
 	i         int
 	rev       *ui.Signal[int]
-	wantNew   bool
-	switching bool
-	restored  bool
+	wantNew    bool
+	switching  bool
+	historyNav bool
+	restored   bool
 	pending   []pendingLaunch
 }
 
@@ -139,7 +141,7 @@ func (r *Reader) tabsTakeOpen(path string, keepScroll bool) bool {
 	if r.tabs == nil {
 		r.initTabs()
 	}
-	if r.tabs.switching {
+	if r.tabs.switching || r.tabs.historyNav {
 		return false
 	}
 	path = cleanPath(path)
@@ -175,6 +177,27 @@ func (r *Reader) tabsDidOpen() {
 	}
 	r.syncActiveTab()
 	r.refreshHeadsSoon()
+}
+
+func (r *Reader) openFromHistory(path string) {
+	if r.tabs == nil {
+		r.initTabs()
+	}
+	r.tabs.historyNav = true
+	defer func() { r.tabs.historyNav = false }()
+	r.Open(path, false)
+}
+
+func (r *Reader) chromeBottom() float32 {
+	h := float32(36)
+	if r.showTabBar() {
+		h += 32
+	}
+	return h
+}
+
+func (r *Reader) overlayTop() s.Attr {
+	return s.Top(r.chromeBottom())
 }
 
 func (r *Reader) OpenInNewTab(path string) {

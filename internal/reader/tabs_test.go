@@ -395,3 +395,98 @@ func TestTabsScreenshot(t *testing.T) {
 	}
 	_ = f.Close()
 }
+
+func TestHistoryStaysInCurrentTab(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	b := filepath.Join(dir, "b.md")
+	if err := os.WriteFile(a, []byte("# Alpha tab\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# Beta tab\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	r.Open(b, false)
+	r.OpenInNewTab(a)
+	r.switchTab(0)
+	if !samePath(r.path.Peek(), b) || r.tabs.i != 0 {
+		t.Fatalf("setup: path=%q tab=%d", r.path.Peek(), r.tabs.i)
+	}
+
+	r.Back()
+	if r.tabs.i != 0 || !samePath(r.path.Peek(), a) || !samePath(r.tabs.items[0].path, a) {
+		t.Fatalf("Back left tab 0: tab=%d path=%q tab0=%q", r.tabs.i, r.path.Peek(), r.tabs.items[0].path)
+	}
+	r.Forward()
+	if r.tabs.i != 0 || !samePath(r.path.Peek(), b) || !samePath(r.tabs.items[0].path, b) {
+		t.Fatalf("Forward left tab 0: tab=%d path=%q tab0=%q", r.tabs.i, r.path.Peek(), r.tabs.items[0].path)
+	}
+}
+
+func TestFindPaneSitsBelowTabBar(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	b := filepath.Join(dir, "b.md")
+	if err := os.WriteFile(a, []byte("# Alpha tab\n\nfind me\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# Beta tab\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	r.OpenInNewTab(b)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !r.showTabBar() {
+		t.Fatal("tab bar hidden with two tabs")
+	}
+	r.OpenFind()
+	tt.Frame()
+	closeAt, ok := tt.Find("关闭 a.md")
+	if !ok {
+		t.Fatalf("missing tab close: %q", tt.Texts())
+	}
+	findAt, ok := tt.Find("查找")
+	if !ok {
+		t.Fatalf("missing find pane: %q", tt.Texts())
+	}
+	if findAt.Y < closeAt.Y+closeAt.H {
+		t.Fatalf("find pane covers tab close: find y=%v h=%v close y=%v h=%v", findAt.Y, findAt.H, closeAt.Y, closeAt.H)
+	}
+}
+
+func TestOverlayLeavesTabCloseClickable(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	b := filepath.Join(dir, "b.md")
+	if err := os.WriteFile(a, []byte("# Alpha tab\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# Beta tab\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	r.OpenInNewTab(b)
+	tt := ui.NewTester(r.View, 640, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ToggleLeft()
+	tt.Frame()
+	if !r.leftOver.Peek() {
+		t.Fatal("narrow window did not open the files overlay")
+	}
+	if err := tt.Click("关闭 a.md"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(r.tabs.items) != 1 || !samePath(r.path.Peek(), b) {
+		t.Fatalf("tab close under overlay failed: tabs=%d path=%q texts=%q", len(r.tabs.items), r.path.Peek(), tt.Texts())
+	}
+}

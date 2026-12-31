@@ -23,7 +23,7 @@ func (r *Reader) findPane() {
 		r.match.Set((r.match.Peek() + d + n) % n)
 	}
 	ui.Row().
-		Style(s.Position(s.Absolute), s.Top(48), s.Height(36), s.Padding(4, 8), s.Gap(6), s.Align(s.Center),
+		Style(s.Position(s.Absolute), s.Height(36), s.Padding(4, 8), s.Gap(6), s.Align(s.Center),
 			s.Radius(999), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 6, Blur: 18, Color: s.RGBA(0, 0, 0, 0.12)}),
 			s.Dynamic(func() s.Attr {
@@ -31,7 +31,7 @@ func (r *Reader) findPane() {
 				if r.showRight() {
 					right = 276
 				}
-				return s.Of(s.Right(right), s.Width(320))
+				return s.Of(s.Top(r.chromeBottom()+12), s.Right(right), s.Width(320))
 			})).
 		OnKey(func(k ui.KeyEvent) bool {
 			if k.Key == ui.KeyEscape && k.Mods == 0 {

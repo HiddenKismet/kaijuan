@@ -571,7 +571,7 @@ func (r *Reader) stepHistory(move, undo func() string) {
 	r.anchor.Set("")
 	r.history.SetScroll(r.scroll.Y())
 	target := move()
-	r.Open(target, false)
+	r.openFromHistory(target)
 	if samePath(r.path.Peek(), target) {
 		r.restoreScroll(r.history.Scroll())
 		return
