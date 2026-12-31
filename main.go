@@ -67,6 +67,8 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			{Role: mygo.RoleCopy},
 			{Role: mygo.RoleSelectAll},
 			item(cmds["find"]),
+			item(cmds["quick-open"]),
+			item(cmds["folder-search"]),
 		}},
 		{Label: "查看", Submenu: []*mygo.MenuItem{
 			item(cmds["sidebar"]),
@@ -77,6 +79,7 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			item(cmds["zoom-reset"]),
 		}},
 		{Label: "转到", Submenu: []*mygo.MenuItem{
+			item(cmds["quick-open"]),
 			item(cmds["back"]),
 			item(cmds["forward"]),
 		}},

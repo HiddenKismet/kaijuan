@@ -61,7 +61,7 @@ func (r *Reader) commands() []Command {
 	for _, m := range commandTable() {
 		out = append(out, Command{ID: m.ID, Label: m.Label, Shortcut: m.Shortcut, Mods: m.Mods, Key: m.Key, Run: run[m.ID]})
 	}
-	return out
+	return append(out, r.searchCommands()...)
 }
 
 func (r *Reader) bindShortcuts() {
@@ -75,6 +75,9 @@ func (r *Reader) bindShortcuts() {
 	ui.Shortcut(0, ui.KeyEscape, func() {
 		if r.help.Peek() {
 			r.help.Set(false)
+			return
+		}
+		if r.closeSearch() {
 			return
 		}
 		if r.leftOver.Peek() || r.rightOver.Peek() {

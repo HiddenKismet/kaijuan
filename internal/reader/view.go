@@ -81,6 +81,7 @@ func (r *Reader) View() {
 					r.findPane()
 				})
 			})
+			r.searchOverlay()
 			ui.Show(r.zoomHUD, func() {
 				ui.Overlay(func() {
 					ui.Text(func() string {
@@ -230,6 +231,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	}
 	m.Separator()
 	item("find")
+	r.searchMenu(m)
 	m.Separator()
 	item("left")
 	item("right")
@@ -479,6 +481,10 @@ func (r *Reader) headingIndent(h mdview.Heading) float32 {
 }
 
 func (r *Reader) filesPane() {
+	ui.Show(r.searchFolderOn, r.searchFolderPane, r.fileTreePane)
+}
+
+func (r *Reader) fileTreePane() {
 	ui.Column().Style(s.Width(240), s.MinHeight(0), s.Dynamic(func() s.Attr {
 		return s.Background(theme.Of(theme.Parse(r.theme.Get())).Sidebar)
 	}), panelMotion(), s.Enter(s.Collapse(true)), s.Exit(s.Collapse(true))).Children(func() {

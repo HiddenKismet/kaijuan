@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	search     *searchState
 }
 
 type Options struct {
@@ -157,6 +158,7 @@ func New(o Options) *Reader {
 		expanded:  map[string]bool{},
 	}
 	r.found = r.newHighlight()
+	r.initSearch()
 	if o.Path != "" {
 		r.Open(o.Path, false)
 	} else if o.Persist {
@@ -191,6 +193,7 @@ func (r *Reader) RecentFiles() []string {
 }
 
 func (r *Reader) Close() {
+	r.stopSearch()
 	r.closed = true
 	r.save()
 }
