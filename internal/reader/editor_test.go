@@ -2,6 +2,7 @@ package reader
 
 import (
 	"bytes"
+	"encoding/json"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -14,6 +15,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
+
+	"mdreader/internal/doc"
 )
 
 func TestEditorReadOnlyUntilToggle(t *testing.T) {
@@ -405,10 +408,7 @@ func TestEditorSplitPreviewAndScreenshot(t *testing.T) {
 	if !strings.Contains(r.source.Peek(), "新") {
 		t.Fatalf("preview source stale: %q", r.source.Peek())
 	}
-	if err := os.MkdirAll("/opt/cursor/artifacts", 0o755); err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Create("/opt/cursor/artifacts/editor-split.png")
+	f, err := os.Create(filepath.Join(t.TempDir(), "editor-split.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -626,4 +626,45 @@ func enterEditKeep(t *testing.T, tt *ui.Tester) {
 	tt.Frame()
 	tt.Advance(20 * time.Millisecond)
 	tt.Frame()
+}
+
+func TestRestoreDraftKeepsDiskBaselineAndDirty(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("MDREADER_CONFIG", cfg)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "note.md")
+	const diskText = "# 磁盘原文\n"
+	const draftText = "# 草稿修改\n"
+	if err := os.WriteFile(path, []byte(diskText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(draftPath(path)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(draft{Path: path, Source: draftText, Encoding: string(doc.UTF8)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(draftPath(path), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Persist: true})
+	t.Cleanup(r.Close)
+	if r.edit.phase != phaseRecover {
+		t.Fatalf("expected recovery prompt, got phase %v", r.edit.phase)
+	}
+	r.restoreDraft()
+	if !r.editDirty() {
+		t.Fatal("restored draft should be marked dirty")
+	}
+	if r.edit.saved != diskText {
+		t.Fatalf("saved baseline = %q, want %q", r.edit.saved, diskText)
+	}
+	if len(r.edit.drafts) != 0 {
+		t.Fatalf("expected restored draft to be popped, left %d", len(r.edit.drafts))
+	}
+	r.discardEdits()
+	if r.source.Peek() != diskText {
+		t.Fatalf("discardEdits restored %q, want %q", r.source.Peek(), diskText)
+	}
 }

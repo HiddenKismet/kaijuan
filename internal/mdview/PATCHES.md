@@ -43,3 +43,9 @@ This package is a copy of MyGo's Markdown view, used under the MIT license in `L
 - `** x **` with spaces just inside the markers still shows as strong.
 - An HTML table can pass a column span for each cell, and a covered cell is left unpainted.
 - An HTML table with a rowspan paints those cells on a grid so the covered rows stay in their columns.
+- `Options.OnLinkNewTab` takes a Ctrl/Cmd-click or a middle click on a link, including a linked image.
+- `[[wikilinks]]` in ordinary text become links when `Options.WikiLink` is set, without rewriting the source. Code stays text, including inline HTML `code`, `kbd`, and `samp`.
+- Footnote references pass `footnote:<label>` to `Options.Preview` so a reader can show the note body.
+- `ViewElement.SelectedMarkdown` returns the Markdown of the current selection for export.
+- Nested `<details>` views copy `WrapCode` and `PreserveLineBreaks` from the parent view.
+- `Options.OnImage` receives a click on a standalone image that is not a link. Details bodies pass the same hook through.

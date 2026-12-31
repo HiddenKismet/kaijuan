@@ -1,6 +1,7 @@
 package reader
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -220,7 +221,7 @@ func draftPath(docPath string) string {
 	name := "untitled.json"
 	if docPath != "" {
 		sum := doc.HashBytes([]byte(cleanPath(docPath)))
-		name = filepath.Base(docPath) + "-" + itoa(int(sum[0])) + itoa(int(sum[1])) + ".json"
+		name = filepath.Base(docPath) + "-" + hex.EncodeToString(sum[:8]) + ".json"
 	}
 	return filepath.Join(dir, name)
 }
@@ -307,12 +308,17 @@ func (r *Reader) restoreDraft() {
 		return
 	}
 	d := r.edit.draft
+	if len(r.edit.drafts) > 0 {
+		r.edit.drafts = r.edit.drafts[1:]
+	}
 	r.edit.recoverOpen.Set(false)
 	r.edit.phase = phaseShow
 	r.discardEdits()
+	saved := ""
 	if d.Path != "" {
 		if _, err := os.Stat(d.Path); err == nil {
 			r.Open(d.Path, false)
+			saved = r.edit.saved
 		} else {
 			r.path.Set(d.Path)
 			r.dir = filepath.Dir(d.Path)
@@ -329,8 +335,9 @@ func (r *Reader) restoreDraft() {
 		r.edit.disk.BOM = d.BOM
 	}
 	r.setMode(ModeEdit)
+	r.edit.saved = saved
 	if r.edit.st != nil && r.edit.st.Buffer != nil {
-		r.edit.st.Buffer.Reset(r.edit.saved)
+		r.edit.st.Buffer.Reset(saved)
 		r.edit.st.Buffer.Set(d.Source)
 	}
 	r.bumpEdit()

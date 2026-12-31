@@ -86,6 +86,15 @@ type Reader struct {
 	headBox    map[int]ui.Element
 	folded     map[string]bool
 	edit       *editSession
+	tabs       *tabSet
+	marks      *bookmarkState
+	links      *linkState
+	search     *searchState
+	export     *exportState
+	look       *appearance
+	spots      navState
+	filesUI    *filesUI
+	viewer     *ui.Signal[viewerState]
 }
 
 type Options struct {
@@ -156,28 +165,18 @@ func New(o Options) *Reader {
 		headKids:  map[int]bool{},
 		viewW:     ui.NewSignal(float32(0)),
 		expanded:  map[string]bool{},
+		export:    newExport(),
+		viewer:    ui.NewSignal(viewerState{}),
 	}
+	r.loadAppearance(st.Theme)
+	r.loadFilesPrefs()
 	r.found = r.newHighlight()
 	r.initEdit()
-	if o.Path != "" {
-		r.Open(o.Path, false)
-	} else if o.Persist {
-		opened := false
-		if st.Last != "" {
-			if _, err := os.Stat(st.Last); err == nil {
-				r.Open(st.Last, false)
-				opened = true
-			}
-		}
-		if !opened {
-			r.showWelcome()
-			if st.LastFolder != "" && isDir(st.LastFolder) {
-				r.OpenFolder(st.LastFolder)
-			}
-		}
-	} else {
-		r.showWelcome()
-	}
+	r.initMarks()
+	r.initLinks()
+	r.initSearch()
+	r.loadNav()
+	r.startSession(o, st)
 	r.offerDrafts()
 	return r
 }
@@ -194,9 +193,14 @@ func (r *Reader) RecentFiles() []string {
 }
 
 func (r *Reader) Close() {
+	r.stopSearch()
 	r.closed = true
 	r.closeEdit()
+	r.unbindAppearance()
+	r.navRemember()
+	r.saveNav()
 	r.save()
+	r.saveMarks()
 }
 
 func (r *Reader) Attach(win *mygo.Window, post func(func())) {
@@ -204,8 +208,9 @@ func (r *Reader) Attach(win *mygo.Window, post func(func())) {
 	if post != nil {
 		r.post = post
 	}
+	r.flushSecondInstance()
 	_ = win.SetIcon(brand.IconPNG)
-	r.applyChrome()
+	r.bindAppearance()
 	r.armEditClose()
 }
 
@@ -220,17 +225,12 @@ func (r *Reader) showWelcome() {
 	r.files.Set(nil)
 	r.meta.Set(doc.FileMeta{})
 	r.heads.Set(nil)
+	r.refreshLinks()
 }
 
 func (r *Reader) rebuildFiles() {
-	if r.rootDir == "" {
-		r.files.Set(nil)
-		return
-	}
-	if r.expanded == nil {
-		r.expanded = map[string]bool{}
-	}
-	r.files.Set(ListTree(r.rootDir, r.path.Peek(), r.expanded))
+	r.retargetMarks()
+	r.rebuildSidebarFiles()
 }
 
 func (r *Reader) toggleDir(path string) {
@@ -267,10 +267,15 @@ func (r *Reader) setSource(src string) {
 	r.words.Set(doc.WordCount(src))
 	r.line.Set(theme.LineHeightFor(src))
 	r.headBox = map[int]ui.Element{}
+	r.rematchMarks()
 }
 
 func (r *Reader) Open(path string, keepScroll bool) {
 	if r.holdEditLeave(leaveOpen, path, keepScroll, "", func() { r.Open(path, keepScroll) }) {
+		return
+	}
+	r.closeViewer()
+	if r.tabsTakeOpen(path, keepScroll) {
 		return
 	}
 	path = filepath.Clean(path)
@@ -298,11 +303,12 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	}
 	same := r.path.Peek() != "" && samePath(path, r.path.Peek())
 	keep := keepScroll || (same && r.anchor.Peek() == "")
+	r.navLeave()
 	y := float32(0)
 	if keep {
 		y = r.scroll.Y()
 	}
-	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) {
+	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) && !r.spots.stepping {
 		r.history.SetScroll(r.scroll.Y())
 	}
 	r.path.Set(d.Path)
@@ -344,7 +350,13 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		r.scroll.ScrollTo(0, 0)
 	}
 	r.editOpened()
+	r.navArrive()
+	if r.persist {
+		r.saveNav()
+	}
 	r.retitle()
+	r.refreshLinks()
+	r.tabsDidOpen()
 }
 
 func (r *Reader) restoreScroll(y float32) {
@@ -370,6 +382,7 @@ func (r *Reader) OpenFolder(dir string) {
 	if r.refresh != nil {
 		r.refresh()
 	}
+	r.refreshLinks()
 }
 
 func (r *Reader) Reload(keepScroll bool) {
@@ -414,6 +427,7 @@ func (r *Reader) Reload(keepScroll bool) {
 	if keepScroll {
 		r.restoreScroll(y)
 	}
+	r.refreshLinks()
 }
 
 func (r *Reader) OpenDefaultApps() {
@@ -507,10 +521,15 @@ func (r *Reader) closeFind() {
 }
 
 func (r *Reader) ToggleSidebar() {
+	if r.fullscreenLocksSidebars() {
+		return
+	}
 	on := !(r.left.Peek() || r.right.Peek())
 	r.left.Set(on)
 	r.right.Set(on)
 	r.sidebar.Set(on)
+	r.navHoldPlace()
+	r.navReflow()
 	r.save()
 }
 
@@ -530,6 +549,9 @@ func (r *Reader) windowWidth() float32 {
 }
 
 func (r *Reader) ToggleLeft() {
+	if r.fullscreenLocksSidebars() {
+		return
+	}
 	w := r.windowWidth()
 	if w > 0 && w < 720 {
 		r.leftOver.Set(!r.leftOver.Peek())
@@ -538,10 +560,15 @@ func (r *Reader) ToggleLeft() {
 	r.left.Set(!r.left.Peek())
 	r.leftOver.Set(false)
 	r.sidebar.Set(r.left.Peek() || r.right.Peek())
+	r.navHoldPlace()
+	r.navReflow()
 	r.save()
 }
 
 func (r *Reader) ToggleRight() {
+	if r.fullscreenLocksSidebars() {
+		return
+	}
 	w := r.windowWidth()
 	if w > 0 && w < 960 {
 		r.rightOver.Set(!r.rightOver.Peek())
@@ -553,21 +580,27 @@ func (r *Reader) ToggleRight() {
 	r.right.Set(!r.right.Peek())
 	r.rightOver.Set(false)
 	r.sidebar.Set(r.left.Peek() || r.right.Peek())
+	r.navHoldPlace()
+	r.navReflow()
 	r.save()
 }
 
 func (r *Reader) ToggleTheme() {
+	if r.takeAppearanceThemeToggle() {
+		return
+	}
 	y := r.scroll.Y()
 	r.theme.Set(string(theme.Next(theme.Parse(r.theme.Peek()))))
 	r.gen.Update(func(n int) int { return n + 1 })
 	r.restoreScroll(y)
 	r.applyChrome()
+	r.noteAppearanceTheme()
 	r.save()
 }
 
-func (r *Reader) ZoomIn()    { r.setZoom(r.zoom.Peek() * 1.1) }
-func (r *Reader) ZoomOut()   { r.setZoom(r.zoom.Peek() / 1.1) }
-func (r *Reader) ZoomReset() { r.setZoom(1) }
+func (r *Reader) ZoomIn()    { if r.zoomViewer(1.1) { return }; r.setZoom(r.zoom.Peek() * 1.1) }
+func (r *Reader) ZoomOut()   { if r.zoomViewer(1 / 1.1) { return }; r.setZoom(r.zoom.Peek() / 1.1) }
+func (r *Reader) ZoomReset() { if r.viewerOpen() { r.resetViewer(); return }; r.setZoom(1) }
 
 func (r *Reader) setZoom(z float32) {
 	if z < 0.5 {
@@ -576,8 +609,10 @@ func (r *Reader) setZoom(z float32) {
 	if z > 3 {
 		z = 3
 	}
+	r.navHoldZoom()
 	r.zoom.Set(z)
 	r.zoomHUD.Set(z < 0.995 || z > 1.005)
+	r.navReflow()
 	r.save()
 }
 
@@ -606,10 +641,14 @@ func (r *Reader) Forward() {
 func (r *Reader) stepHistory(move, undo func() string) {
 	anchor := r.anchor.Peek()
 	r.anchor.Set("")
+	r.navBeginStep()
+	defer r.navEndStep()
 	r.history.SetScroll(r.scroll.Y())
 	target := move()
-	r.Open(target, false)
+	r.openFromHistory(target)
 	if samePath(r.path.Peek(), target) {
+		r.spots.pending = nil
+		r.spots.hold = false
 		r.restoreScroll(r.history.Scroll())
 		return
 	}
@@ -618,9 +657,14 @@ func (r *Reader) stepHistory(move, undo func() string) {
 }
 
 func (r *Reader) Follow(href string) bool {
+	if r.tabsFollow(href) {
+		return true
+	}
 	link := doc.Resolve(r.path.Peek(), href)
 	switch link.Kind {
-	case doc.KindAnchor, doc.KindExternal:
+	case doc.KindAnchor:
+		return r.followHash(href)
+	case doc.KindExternal:
 		return false
 	case doc.KindLocalDoc:
 		if r.holdEditLeave(leaveFollow, link.Path, false, href, func() { r.Follow(href) }) {
@@ -678,6 +722,10 @@ func (r *Reader) save() {
 		LastFolder: r.rootDir,
 		Recent:     r.recent.Peek(),
 	})
+	r.saveTabs()
+	r.saveAppearance()
+	r.saveNav()
+	r.saveFilesPrefs()
 }
 
 func (r *Reader) retitle() {
@@ -695,6 +743,9 @@ func (r *Reader) retitle() {
 }
 
 func (r *Reader) applyChrome() {
+	if r.applyAppearanceChrome() {
+		return
+	}
 	if r.win == nil {
 		return
 	}
@@ -721,9 +772,11 @@ func (r *Reader) makeOptions() *mdview.Options {
 		OnLink: func(url string) bool {
 			return r.Follow(url)
 		},
+		OnLinkNewTab: r.followNewTab,
 		LoadImage: func(raw string) (ui.ImageSource, error) {
 			return r.images.Load(raw, r.imageDir())
 		},
+		OnImage: r.openViewerImage,
 		Math: func(tex string) {
 			r.showMath(tex, md.FontSize*1.2)
 		},
@@ -739,6 +792,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 		},
 		OnLaidOut: func(i int, el ui.Element) {
 			r.headBox[i] = el
+			r.noteMarkBlock(i, el)
 		},
 		Code: map[string]func(*mdview.CodeBlockView){
 			"mermaid": func(b *mdview.CodeBlockView) {
@@ -751,16 +805,13 @@ func (r *Reader) makeOptions() *mdview.Options {
 				})
 			},
 		},
-		Menu: func(m *ui.Menu, selection string) {
-			m.Separator()
-			for _, cmd := range r.commands() {
-				c := cmd
-				m.Item(c.Label).OnClick(c.Run)
-			}
-		},
+		LinkMenu: r.fillLinkMenu,
+		Menu:     func(m *ui.Menu, selection string) { r.fillDocMenu(m, r.docSelection()) },
 	}
 	o.Extensions = parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter
 	o.EnableFrontmatter()
+	r.bindLinks(o)
+	r.applyAppearanceOptions(o)
 	return o
 }
 

@@ -63,6 +63,10 @@ type Options struct {
 	// opens http, https and mailto addresses in the browser, and ignores
 	// other links. Footnote references always scroll without calling OnLink.
 	OnLink func(url string) bool
+	// OnLinkNewTab, when set, takes a Ctrl/Cmd-click or a middle click
+	// on a link. Return true to handle it. A false return falls through
+	// to OnLink.
+	OnLinkNewTab func(url string) bool
 	// LinkMenu, when set, makes the context menu of a link, given its
 	// destination, as a chat's Copy Path and Reveal in Finder for a link
 	// to a file: m.EditItems adds the text's Copy and Select All to it.
@@ -110,6 +114,11 @@ type Options struct {
 	// CodeLink, when set, makes code within text a link where it returns
 	// one: a chat links `src/app.go:12` to the file it names.
 	CodeLink func(code string) (dest string, ok bool)
+	// WikiLink, when set, makes [[target]], [[target|alias]] and
+	// [[target#heading]] links. raw is the text inside the brackets. It
+	// returns the destination and the label to show, or false to leave
+	// the brackets as text. Code spans and fenced blocks stay text.
+	WikiLink func(raw string) (dest, label string, ok bool)
 	// Anchor, when set, is the anchor the view scrolls to, with or
 	// without its "#": the block AnchorBlock finds, the heading of that
 	// slug, as Slug makes it, or an HTML anchor (<a id="…"> or
@@ -138,6 +147,9 @@ type Options struct {
 	// views to show; until it has, they show its description. Without
 	// it, images show as their descriptions. FileImages loads files.
 	LoadImage func(url string) (ui.ImageSource, error)
+	// OnImage, when set, receives a click on a standalone image that is
+	// not inside a link. dest is the image address and alt its description.
+	OnImage func(dest, alt string)
 
 	// CodeBlock, when set, makes code blocks in place of DefaultCodeBlock,
 	// which it can call to wrap it; Code makes the code blocks of the
@@ -1063,6 +1075,7 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) bool {
 	if sb.resolvers != 0 {
 		sb.resolve = st.o.resolveInline
 	}
+	sb.wiki = st.o.WikiLink
 	sb.lines = st.o.PreserveLineBreaks
 	if st.checkedTask(j) {
 		base.strike = true
@@ -1540,6 +1553,24 @@ func (st *viewState) follow(row *pieceRow) {
 }
 
 func (st *viewState) followDest(dest string) {
+	if dest != "" && ui.Current().Modifiers()&ui.Cmd != 0 && st.followDestNewTab(dest) {
+		return
+	}
+	st.followDestPlain(dest)
+}
+
+func (st *viewState) followDestNewTab(dest string) bool {
+	if dest == "" {
+		return false
+	}
+	if st.o.OnLinkNewTab != nil && st.o.OnLinkNewTab(dest) {
+		return true
+	}
+	st.followDestPlain(dest)
+	return true
+}
+
+func (st *viewState) followDestPlain(dest string) {
 	switch {
 	case dest == "":
 		return
@@ -1994,6 +2025,13 @@ func (st *viewState) piece(row *pieceRow) {
 // click on it does, its tooltip, and its context menu.
 func (st *viewState) linkOf(el ui.Element, row *pieceRow) {
 	el.OnClick(func() { st.follow(row) })
+	el.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerRelease && ev.Button == 2 {
+			if l := &row.link; l.note == "" {
+				st.followDestNewTab(l.dest)
+			}
+		}
+	})
 	if pv := st.o.Preview; pv != nil {
 		// A tip it leaves empty is the theme's, of its title or address.
 		fill := func(tip ui.Element) {
