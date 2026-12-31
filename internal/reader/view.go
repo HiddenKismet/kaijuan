@@ -11,7 +11,6 @@ import (
 	"github.com/imuxin/pele-go/token"
 	peleui "github.com/imuxin/pele-go/ui"
 
-	"mdreader/internal/brand"
 	"mdreader/internal/doc"
 	"mdreader/internal/mathtex"
 	"mdreader/internal/mdview"
@@ -114,13 +113,14 @@ func (r *Reader) View() {
 				})
 			})
 			ui.Dialog(r.help, r.helpPane)
+			r.editDialogs()
 			r.viewerLayer()
 			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 				ui.Show(r.showLeft, r.filesPane)
 				ui.Show(r.showLeft, func() {
 					ui.Box().Style(s.Width(1), s.Background(s.Palette.Border), s.NoShrink(true))
 				})
-				r.documentPane()
+				ui.Dynamic(func() { _ = r.editPaneGen(); r.bindEdit(); r.documentPane() })
 				ui.Show(r.showRight, func() {
 					ui.Box().Style(s.Width(1), s.Background(s.Palette.Border), s.NoShrink(true))
 				})
@@ -195,12 +195,7 @@ func (r *Reader) titleBar() {
 		r.iconButton("文件列表", "文件列表", r.ToggleLeft, iconPanelLeft, func() bool { return true })
 		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
 			ui.Icon(iconFile).Style(s.Width(14), s.Height(14), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-			ui.Text(func() string {
-				if p := r.path.Get(); p != "" {
-					return filepath.Base(p)
-				}
-				return brand.Name
-			}).Style(s.FontSize(theme.SizeUI), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true), s.LineHeight(1.35))
+			ui.Text(r.titleText).Style(s.FontSize(theme.SizeUI), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.SingleLine(true), s.LineHeight(1.35))
 		})
 		r.iconButton("大纲", "大纲", r.ToggleRight, iconPanelRight, func() bool { return true })
 	})
@@ -238,6 +233,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 		c := byID[id]
 		m.Item(c.Label).Trailing(c.Shortcut).OnClick(c.Run)
 	}
+	r.fillEditMenu(m)
 	item("open")
 	item("open-folder")
 	r.fillTabMenu(m)
@@ -670,6 +666,9 @@ func (r *Reader) sideRow(label string, dir, current bool, indent float32, select
 }
 
 func (r *Reader) documentPane() {
+	if r.editPane() {
+		return
+	}
 	sv := ui.ScrollView().
 		Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Dynamic(func() s.Attr {
 			return s.Background(theme.Of(theme.Parse(r.theme.Get())).Page)
