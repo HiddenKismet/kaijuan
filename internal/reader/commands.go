@@ -62,7 +62,7 @@ func (r *Reader) commands() []Command {
 	for _, m := range commandTable() {
 		out = append(out, Command{ID: m.ID, Label: m.Label, Shortcut: m.Shortcut, Mods: m.Mods, Key: m.Key, Run: run[m.ID]})
 	}
-	return out
+	return append(out, r.filesCommands()...)
 }
 
 func (r *Reader) bindShortcuts() {
@@ -74,6 +74,7 @@ func (r *Reader) bindShortcuts() {
 		ui.Shortcut(c.Mods, c.Key, c.Run)
 	}
 	ui.Shortcut(0, ui.KeyEscape, func() {
+		if r.closeViewer() { return }
 		if r.help.Peek() {
 			r.help.Set(false)
 			return

@@ -129,9 +129,8 @@ func TestFullscreenIgnoresSidebarToggles(t *testing.T) {
 func TestFollowSystemThemeTracksIsDark(t *testing.T) {
 	t.Setenv("MDREADER_CONFIG", t.TempDir())
 	dark := false
-	readSystemDark = func() bool { return dark }
-	t.Cleanup(func() { readSystemDark = defaultSystemDark })
 	r := New(Options{Persist: false})
+	r.look.systemDark = func() bool { return dark }
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
@@ -178,10 +177,10 @@ func TestAppearanceFileKeepsSystemAndToggles(t *testing.T) {
 			t.Fatalf("appearance.json missing %s: %s", want, got)
 		}
 	}
-	readSystemDark = func() bool { return true }
-	t.Cleanup(func() { readSystemDark = defaultSystemDark })
 	restored := New(Options{Persist: true})
 	t.Cleanup(restored.Close)
+	restored.look.systemDark = func() bool { return true }
+	restored.syncSystemTheme()
 	if restored.look.pref != themePrefSystem {
 		t.Fatalf("restored pref %q", restored.look.pref)
 	}
@@ -318,9 +317,8 @@ func TestAppearanceScreenshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	dark := true
-	readSystemDark = func() bool { return dark }
-	t.Cleanup(func() { readSystemDark = defaultSystemDark })
 	r := New(Options{Path: p, Persist: false})
+	r.look.systemDark = func() bool { return dark }
 	t.Cleanup(r.Close)
 	r.setThemePref(themePrefSystem)
 	r.ToggleWrapCode()
@@ -334,7 +332,7 @@ func TestAppearanceScreenshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	out := "/opt/cursor/artifacts/appearance-menu.png"
+	out := filepath.Join(t.TempDir(), "appearance-menu.png")
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 		t.Fatal(err)
 	}

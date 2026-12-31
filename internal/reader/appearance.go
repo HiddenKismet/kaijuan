@@ -26,20 +26,15 @@ type appearanceFile struct {
 }
 
 type appearance struct {
-	pref   string
-	onTop  *ui.Signal[bool]
-	wrap   *ui.Signal[bool]
-	breaks *ui.Signal[bool]
-	full   *ui.Signal[bool]
-	tick   *ui.Signal[int]
-	ready  bool
-	off    []func()
-}
-
-var readSystemDark = defaultSystemDark
-
-func defaultSystemDark() bool {
-	return false
+	pref       string
+	onTop      *ui.Signal[bool]
+	wrap       *ui.Signal[bool]
+	breaks     *ui.Signal[bool]
+	full       *ui.Signal[bool]
+	tick       *ui.Signal[int]
+	ready      bool
+	systemDark func() bool
+	off        []func()
 }
 
 func parseThemePref(name string) string {
@@ -162,8 +157,8 @@ func (r *Reader) applyResolvedTheme() {
 		return
 	}
 	dark := false
-	if r.look.pref == themePrefSystem {
-		dark = readSystemDark()
+	if r.look.pref == themePrefSystem && r.look.systemDark != nil {
+		dark = r.look.systemDark()
 	}
 	next := resolvedTheme(r.look.pref, dark)
 	if r.theme.Peek() != next {
@@ -249,7 +244,7 @@ func (r *Reader) bindAppearance() {
 		r.loadAppearance(r.theme.Peek())
 	}
 	r.look.ready = true
-	readSystemDark = func() bool { return mygo.Theme.IsDark() }
+	r.look.systemDark = func() bool { return mygo.Theme.IsDark() }
 	r.applyResolvedTheme()
 	r.applyAlwaysOnTop()
 	if r.win != nil {
@@ -278,7 +273,7 @@ func (r *Reader) unbindAppearance() {
 	}
 	r.look.off = nil
 	r.look.ready = false
-	readSystemDark = defaultSystemDark
+	r.look.systemDark = nil
 }
 
 func (r *Reader) watchAppearance() {
@@ -366,8 +361,15 @@ func (r *Reader) ToggleWrapCode() {
 	if r.look == nil {
 		r.loadAppearance(r.theme.Peek())
 	}
+	y := float32(0)
+	if r.scroll != nil {
+		y = r.scroll.Y()
+	}
 	r.look.wrap.Set(!r.look.wrap.Peek())
 	r.gen.Update(func(n int) int { return n + 1 })
+	if r.scroll != nil {
+		r.restoreScroll(y)
+	}
 	r.bumpAppearance()
 	r.saveAppearance()
 	if r.refresh != nil {
@@ -379,8 +381,15 @@ func (r *Reader) TogglePreserveLineBreaks() {
 	if r.look == nil {
 		r.loadAppearance(r.theme.Peek())
 	}
+	y := float32(0)
+	if r.scroll != nil {
+		y = r.scroll.Y()
+	}
 	r.look.breaks.Set(!r.look.breaks.Peek())
 	r.gen.Update(func(n int) int { return n + 1 })
+	if r.scroll != nil {
+		r.restoreScroll(y)
+	}
 	r.bumpAppearance()
 	r.saveAppearance()
 	if r.refresh != nil {

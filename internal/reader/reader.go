@@ -86,6 +86,9 @@ type Reader struct {
 	headBox    map[int]ui.Element
 	folded     map[string]bool
 	look       *appearance
+	spots      navState
+	filesUI    *filesUI
+	viewer     *ui.Signal[viewerState]
 }
 
 type Options struct {
@@ -156,9 +159,12 @@ func New(o Options) *Reader {
 		headKids:  map[int]bool{},
 		viewW:     ui.NewSignal(float32(0)),
 		expanded:  map[string]bool{},
+		viewer:    ui.NewSignal(viewerState{}),
 	}
 	r.loadAppearance(st.Theme)
+	r.loadFilesPrefs()
 	r.found = r.newHighlight()
+	r.loadNav()
 	if o.Path != "" {
 		r.Open(o.Path, false)
 	} else if o.Persist {
@@ -195,6 +201,8 @@ func (r *Reader) RecentFiles() []string {
 func (r *Reader) Close() {
 	r.closed = true
 	r.unbindAppearance()
+	r.navRemember()
+	r.saveNav()
 	r.save()
 }
 
@@ -221,14 +229,7 @@ func (r *Reader) showWelcome() {
 }
 
 func (r *Reader) rebuildFiles() {
-	if r.rootDir == "" {
-		r.files.Set(nil)
-		return
-	}
-	if r.expanded == nil {
-		r.expanded = map[string]bool{}
-	}
-	r.files.Set(ListTree(r.rootDir, r.path.Peek(), r.expanded))
+	r.rebuildSidebarFiles()
 }
 
 func (r *Reader) toggleDir(path string) {
@@ -265,6 +266,7 @@ func (r *Reader) setSource(src string) {
 }
 
 func (r *Reader) Open(path string, keepScroll bool) {
+	r.closeViewer()
 	path = filepath.Clean(path)
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
@@ -290,11 +292,12 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	}
 	same := r.path.Peek() != "" && samePath(path, r.path.Peek())
 	keep := keepScroll || (same && r.anchor.Peek() == "")
+	r.navLeave()
 	y := float32(0)
 	if keep {
 		y = r.scroll.Y()
 	}
-	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) {
+	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) && !r.spots.stepping {
 		r.history.SetScroll(r.scroll.Y())
 	}
 	r.path.Set(d.Path)
@@ -334,6 +337,10 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		r.restoreScroll(y)
 	} else if r.anchor.Peek() == "" {
 		r.scroll.ScrollTo(0, 0)
+	}
+	r.navArrive()
+	if r.persist {
+		r.saveNav()
 	}
 	r.retitle()
 }
@@ -498,6 +505,8 @@ func (r *Reader) ToggleSidebar() {
 	r.left.Set(on)
 	r.right.Set(on)
 	r.sidebar.Set(on)
+	r.navHoldPlace()
+	r.navReflow()
 	r.save()
 }
 
@@ -528,6 +537,8 @@ func (r *Reader) ToggleLeft() {
 	r.left.Set(!r.left.Peek())
 	r.leftOver.Set(false)
 	r.sidebar.Set(r.left.Peek() || r.right.Peek())
+	r.navHoldPlace()
+	r.navReflow()
 	r.save()
 }
 
@@ -546,6 +557,8 @@ func (r *Reader) ToggleRight() {
 	r.right.Set(!r.right.Peek())
 	r.rightOver.Set(false)
 	r.sidebar.Set(r.left.Peek() || r.right.Peek())
+	r.navHoldPlace()
+	r.navReflow()
 	r.save()
 }
 
@@ -562,9 +575,9 @@ func (r *Reader) ToggleTheme() {
 	r.save()
 }
 
-func (r *Reader) ZoomIn()    { r.setZoom(r.zoom.Peek() * 1.1) }
-func (r *Reader) ZoomOut()   { r.setZoom(r.zoom.Peek() / 1.1) }
-func (r *Reader) ZoomReset() { r.setZoom(1) }
+func (r *Reader) ZoomIn()    { if r.zoomViewer(1.1) { return }; r.setZoom(r.zoom.Peek() * 1.1) }
+func (r *Reader) ZoomOut()   { if r.zoomViewer(1 / 1.1) { return }; r.setZoom(r.zoom.Peek() / 1.1) }
+func (r *Reader) ZoomReset() { if r.viewerOpen() { r.resetViewer(); return }; r.setZoom(1) }
 
 func (r *Reader) setZoom(z float32) {
 	if z < 0.5 {
@@ -573,8 +586,10 @@ func (r *Reader) setZoom(z float32) {
 	if z > 3 {
 		z = 3
 	}
+	r.navHoldZoom()
 	r.zoom.Set(z)
 	r.zoomHUD.Set(z < 0.995 || z > 1.005)
+	r.navReflow()
 	r.save()
 }
 
@@ -597,10 +612,14 @@ func (r *Reader) Forward() {
 func (r *Reader) stepHistory(move, undo func() string) {
 	anchor := r.anchor.Peek()
 	r.anchor.Set("")
+	r.navBeginStep()
+	defer r.navEndStep()
 	r.history.SetScroll(r.scroll.Y())
 	target := move()
 	r.Open(target, false)
 	if samePath(r.path.Peek(), target) {
+		r.spots.pending = nil
+		r.spots.hold = false
 		r.restoreScroll(r.history.Scroll())
 		return
 	}
@@ -611,7 +630,9 @@ func (r *Reader) stepHistory(move, undo func() string) {
 func (r *Reader) Follow(href string) bool {
 	link := doc.Resolve(r.path.Peek(), href)
 	switch link.Kind {
-	case doc.KindAnchor, doc.KindExternal:
+	case doc.KindAnchor:
+		return r.followHash(href)
+	case doc.KindExternal:
 		return false
 	case doc.KindLocalDoc:
 		before := r.path.Peek()
@@ -667,6 +688,8 @@ func (r *Reader) save() {
 		Recent:     r.recent.Peek(),
 	})
 	r.saveAppearance()
+	r.saveNav()
+	r.saveFilesPrefs()
 }
 
 func (r *Reader) retitle() {
@@ -713,6 +736,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 		LoadImage: func(raw string) (ui.ImageSource, error) {
 			return r.images.Load(raw, r.imageDir())
 		},
+		OnImage: r.openViewerImage,
 		Math: func(tex string) {
 			r.showMath(tex, md.FontSize*1.2)
 		},
@@ -740,13 +764,8 @@ func (r *Reader) makeOptions() *mdview.Options {
 				})
 			},
 		},
-		Menu: func(m *ui.Menu, selection string) {
-			m.Separator()
-			for _, cmd := range r.commands() {
-				c := cmd
-				m.Item(c.Label).OnClick(c.Run)
-			}
-		},
+		LinkMenu: r.fillLinkMenu,
+		Menu:     func(m *ui.Menu, selection string) { r.fillDocMenu(m, r.docSelection()) },
 	}
 	o.Extensions = parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter
 	o.EnableFrontmatter()

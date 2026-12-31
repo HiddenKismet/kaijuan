@@ -22,6 +22,7 @@ func (r *Reader) View() {
 	c := ui.Current()
 	r.post = c.Post
 	r.viewW.Set(c.Size().Get().Width)
+	r.navWidth(c.Size().Get().Width)
 	r.bindShortcuts()
 	r.watchAppearance()
 	r.armWatch()
@@ -59,6 +60,7 @@ func (r *Reader) View() {
 			}
 		}).
 		OnScroll(func(ev ui.ScrollEvent) bool {
+			if r.viewerTakesScroll(ev) { return true }
 			if ev.Mods&ui.Cmd == 0 && ev.Mods&ui.Ctrl == 0 {
 				return false
 			}
@@ -73,7 +75,7 @@ func (r *Reader) View() {
 		ContextMenu(func(m *ui.Menu) {
 			m.EditItems()
 			m.Separator()
-			r.fillMenu(m)
+			r.fillDocMenu(m, r.docSelection())
 		}).
 		Children(func() {
 			r.titleBar()
@@ -110,6 +112,7 @@ func (r *Reader) View() {
 				})
 			})
 			ui.Dialog(r.help, r.helpPane)
+			r.viewerLayer()
 			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 				ui.Show(r.showLeft, r.filesPane)
 				ui.Show(r.showLeft, func() {
@@ -258,6 +261,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	m.Item(fwd.Label).Trailing(fwd.Shortcut).Disabled(!r.history.CanForward()).OnClick(fwd.Run)
 	m.Separator()
 	item("help")
+	r.fillFilesMenu(m)
 }
 
 func (r *Reader) helpPane(panel ui.Element) {
@@ -448,10 +452,7 @@ func (r *Reader) outlineRow(h mdview.Heading) {
 			return s.Background(s.Transparent)
 		}), s.Hover(s.Background(s.Palette.SurfaceHover)), hoverMotion()).
 		OnClick(func() {
-			if r.md != nil {
-				r.md.ScrollToAnchor(h.Anchor)
-			}
-			r.rightOver.Set(false)
+			r.jumpOutline(h.Anchor)
 		}).
 		Label(h.Text).
 		Children(func() {
@@ -504,6 +505,7 @@ func (r *Reader) filesPane() {
 				}
 				return "文件"
 			}).Style(s.FontSize(theme.SizePanel), s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true), s.LineHeight(1.35))
+			r.filesSortButton()
 		})
 		ui.ScrollView().Style(s.Grow(1), s.Padding(4, 8), s.Gap(1)).Children(func() {
 			ui.Show(func() bool { return len(r.files.Get()) == 0 }, func() {
@@ -593,6 +595,7 @@ func (r *Reader) fileRow(f FileEntry) {
 			r.Open(f.Path, false)
 		}).
 		Label(f.Name).
+		ContextMenu(func(m *ui.Menu) { r.fillFileRowMenu(m, f) }).
 		Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Width(s.Fill)).Children(func() {
 				if f.Dir {
@@ -656,7 +659,8 @@ func (r *Reader) documentPane() {
 		})).
 		TrackScroll(r.scroll).
 		Focusable().
-		AutoFocus(ui.FocusOptions{PreventScroll: true})
+		AutoFocus(ui.FocusOptions{PreventScroll: true}).
+		ContextMenu(func(m *ui.Menu) { m.EditItems(); m.Separator(); r.fillDocMenu(m, r.docSelection()) })
 	r.docView = sv
 	sv.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Dynamic(func() s.Attr {
@@ -713,6 +717,7 @@ func (r *Reader) documentPane() {
 				ui.Effect(func() {
 					_ = r.scroll.Y()
 					r.trackSection()
+					r.navLayout()
 				})
 				ui.Watch(r.query.Get, func(string, string) {
 					r.match.Set(0)
@@ -824,6 +829,7 @@ func (r *Reader) inlineMath(tex string, size float32) (mdview.InlineObject, bool
 func (r *Reader) showDiagram(src string) {
 	spec := r.spec()
 	col := ui.Column().Style(s.Width(s.Fill), s.Align(s.Center))
+	r.armDiagramTap(col, src)
 	size := col.Size()
 	col.Children(func() {
 		ui.Dynamic(func() {
