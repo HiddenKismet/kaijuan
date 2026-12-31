@@ -357,6 +357,7 @@ func (st *viewState) details(c *ui.Context, r *blockRow) {
 				OnNote:         note,
 				hideNotes:      true,
 				LoadImage:      st.o.LoadImage,
+				OnImage:        st.o.OnImage,
 				Math:           st.o.Math,
 				InlineMath:     st.o.InlineMath,
 				HTML:           st.o.HTML,
