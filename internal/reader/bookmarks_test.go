@@ -41,11 +41,15 @@ func TestBookmarkShortcutListsJumpsAndRemoves(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyD)
 	tt.Frame()
 	if err := tt.Click("书签"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	marks := r.currentMarks()
 	if len(marks) != 1 || marks[0].Kind != markBookmark || marks[0].Quote != "第一段用来加书签。" {
@@ -64,6 +68,8 @@ func TestBookmarkShortcutListsJumpsAndRemoves(t *testing.T) {
 	if err := tt.Click("移除 第一段用来加书签。"); err != nil {
 		t.Fatalf("remove control missing: %v texts=%q", err, tt.Texts())
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if len(r.currentMarks()) != 0 {
 		t.Fatalf("bookmark stayed after remove: %+v texts=%q", r.currentMarks(), tt.Texts())
@@ -84,19 +90,27 @@ func TestHighlightFromMenuAndFindStillCounts(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	box, ok := tt.Find("把这段文字划出来。")
 	if !ok {
 		t.Fatalf("paragraph missing: %q", tt.Texts())
 	}
 	tt.Drag(ui.Point{X: box.X + 2, Y: box.Y + box.H/2}, ui.Point{X: box.X + box.W - 2, Y: box.Y + box.H/2})
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.RightClick("把这段文字划出来。"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.ChooseMenuItem("划线"); err != nil {
 		t.Fatalf("划线 missing from menu %v: %v", tt.Menu(), err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	marks := r.currentMarks()
 	if len(marks) != 1 || marks[0].Kind != markLine || marks[0].Quote != "把这段文字划出来。" {
@@ -106,14 +120,20 @@ func TestHighlightFromMenuAndFindStillCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("划线") || !tt.HasText("把这段文字划出来。") {
 		t.Fatalf("highlight missing: marks=%+v texts=%q", r.currentMarks(), tt.Texts())
 	}
 	r.OpenFind()
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Type("一句")
 	tt.Frame()
 	tt.Advance(0)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if n := r.found.Count(); n != 2 {
 		t.Fatalf("find count %d, want 2", n)
@@ -133,6 +153,8 @@ func TestHighlightPaintsOnlyTheMarkedCopy(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	first, ok := tt.Find("重复句子在这里。")
 	if !ok {
 		t.Fatalf("first copy missing: %q", tt.Texts())
@@ -144,10 +166,14 @@ func TestHighlightPaintsOnlyTheMarkedCopy(t *testing.T) {
 	second := ui.Rect{X: first.X, Y: mid.Y + mid.H + 4, W: first.W, H: first.H + 8}
 	tt.Drag(ui.Point{X: second.X + 2, Y: second.Y + second.H/2}, ui.Point{X: second.X + second.W - 2, Y: second.Y + second.H/2})
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.RightClickAt(ui.Point{X: second.X + 8, Y: second.Y + second.H/2})
 	if err := tt.ChooseMenuItem("划线"); err != nil {
 		t.Fatalf("划线: %v menu=%v", err, tt.Menu())
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if len(r.currentMarks()) != 1 {
 		t.Fatalf("highlight missing: %+v", r.currentMarks())
@@ -203,11 +229,15 @@ func TestBookmarkRematchAndStaleAfterEdit(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.appendMark(Mark{Path: p, Kind: markBookmark, Quote: "bravo target paragraph", Prefix: "alpha keep\n", Suffix: "\ncharlie keep"})
 	tt.Frame()
 	if err := tt.Click("书签"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.markStale(r.currentMarks()[0].ID) {
 		t.Fatal("fresh bookmark marked stale")
@@ -217,6 +247,8 @@ func TestBookmarkRematchAndStaleAfterEdit(t *testing.T) {
 	}
 	r.Reload(true)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.markStale(r.currentMarks()[0].ID) {
 		t.Fatal("bookmark went stale after text was inserted above it")
 	}
@@ -224,6 +256,8 @@ func TestBookmarkRematchAndStaleAfterEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Reload(true)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !r.markStale(r.currentMarks()[0].ID) {
 		t.Fatal("edited quote did not become stale")
@@ -246,11 +280,15 @@ func TestRenameKeepsBookmarks(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.appendMark(Mark{Path: a, Kind: markBookmark, Quote: "rename me paragraph"})
 	if err := os.Rename(a, b); err != nil {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), b) {
 		t.Fatalf("path stayed %q", r.path.Peek())
@@ -282,15 +320,21 @@ func TestBookmarkClickJumps(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.appendMark(Mark{Path: p, Kind: markBookmark, Quote: "unique jump target paragraph"})
 	if err := tt.Click("书签"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	y0 := r.scroll.Y()
 	if err := tt.Click("书签 unique jump target paragraph"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(0)
 	tt.Frame()
@@ -317,6 +361,8 @@ func TestClosedFileRenameKeepsBookmarks(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyD)
 	tt.Frame()
 	if len(r.currentMarks()) != 1 {
@@ -324,10 +370,14 @@ func TestClosedFileRenameKeepsBookmarks(t *testing.T) {
 	}
 	r.Open(b, false)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := os.Rename(a, c); err != nil {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	raw := readFile(t, filepath.Join(os.Getenv("MDREADER_CONFIG"), "bookmarks.json"))
 	if strings.Contains(raw, a) {
@@ -338,9 +388,13 @@ func TestClosedFileRenameKeepsBookmarks(t *testing.T) {
 	}
 	r.Open(c, false)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("书签"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	marks := r.currentMarks()
 	if len(marks) != 1 || !samePath(marks[0].Path, c) || marks[0].Quote != "closed rename paragraph" {
@@ -378,6 +432,8 @@ func TestClosedFolderRenameKeepsBookmarks(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyD)
 	tt.Frame()
 	if len(r.currentMarks()) != 1 {
@@ -385,10 +441,14 @@ func TestClosedFolderRenameKeepsBookmarks(t *testing.T) {
 	}
 	r.Open(b, false)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := os.Rename(notes, archive); err != nil {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	moved := filepath.Join(archive, "a.md")
 	raw := readFile(t, filepath.Join(os.Getenv("MDREADER_CONFIG"), "bookmarks.json"))
@@ -397,9 +457,13 @@ func TestClosedFolderRenameKeepsBookmarks(t *testing.T) {
 	}
 	r.Open(moved, false)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("书签"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	marks := r.currentMarks()
 	if len(marks) != 1 || !samePath(marks[0].Path, moved) {
@@ -424,6 +488,8 @@ func TestHighlightSecondCopyInSameParagraph(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	var shown string
 	for _, s := range tt.Texts() {
 		if strings.Contains(s, "重复句子在这里。") && strings.Contains(s, "中间隔开。") {
@@ -441,6 +507,8 @@ func TestHighlightSecondCopyInSameParagraph(t *testing.T) {
 	copyW := first.W * 8 / 12
 	tt.Drag(ui.Point{X: second.X + 2, Y: second.Y + second.H/2}, ui.Point{X: second.X + copyW, Y: second.Y + second.H/2})
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if got := r.selectedPlain(); got != "重复句子在这里。" {
 		t.Fatalf("second copy not selected: %q texts=%q box=%+v", got, tt.Texts(), para)
 	}
@@ -448,6 +516,8 @@ func TestHighlightSecondCopyInSameParagraph(t *testing.T) {
 	if err := tt.ChooseMenuItem("划线"); err != nil {
 		t.Fatalf("划线: %v menu=%v", err, tt.Menu())
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	marks := r.currentMarks()
 	if len(marks) != 1 || marks[0].Kind != markLine || marks[0].Quote != "重复句子在这里。" {
@@ -489,6 +559,8 @@ func TestTableHighlightPaintsAndJumps(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	r.scroll.ScrollTo(0, 4000)
 	tt.Frame()
 	cell, ok := tt.Find("表格划线目标")
@@ -497,13 +569,19 @@ func TestTableHighlightPaintsAndJumps(t *testing.T) {
 	}
 	tt.Drag(ui.Point{X: cell.X + 2, Y: cell.Y + cell.H/2}, ui.Point{X: cell.X + cell.W - 2, Y: cell.Y + cell.H/2})
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.RightClick("表格划线目标"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.ChooseMenuItem("划线"); err != nil {
 		t.Fatalf("划线: %v menu=%v", err, tt.Menu())
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	marks := r.currentMarks()
 	if len(marks) != 1 || marks[0].Quote != "表格划线目标" {
@@ -514,14 +592,20 @@ func TestTableHighlightPaintsAndJumps(t *testing.T) {
 	}
 	r.OpenFind()
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Type("表格划线目标")
 	tt.Frame()
 	tt.Advance(0)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if n := r.found.Count(); n < 1 {
 		t.Fatalf("find no longer paints the table: %d", n)
 	}
 	r.closeFind()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	r.scroll.ScrollTo(0, 0)
 	tt.Frame()
@@ -529,10 +613,14 @@ func TestTableHighlightPaintsAndJumps(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	y0 := r.scroll.Y()
 	if err := tt.Click("划线 表格划线目标"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Advance(0)
 	tt.Frame()
@@ -554,6 +642,8 @@ func TestHTMLBlockBookmarkAndHighlight(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyD)
 	tt.Frame()
 	marks := r.currentMarks()
@@ -565,10 +655,14 @@ func TestHTMLBlockBookmarkAndHighlight(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
+		r.ShowRead()
+		tt.Frame()
 		if err := tt.Click("移除 HTML 段落可以加书签。"); err != nil {
 			t.Fatalf("remove HTML bookmark: %v texts=%q", err, tt.Texts())
 		}
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	box, ok := tt.Find("HTML 段落可以加书签。")
 	if !ok {
@@ -576,13 +670,19 @@ func TestHTMLBlockBookmarkAndHighlight(t *testing.T) {
 	}
 	tt.Drag(ui.Point{X: box.X + 2, Y: box.Y + box.H/2}, ui.Point{X: box.X + box.W - 2, Y: box.Y + box.H/2})
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.RightClick("HTML 段落可以加书签。"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.ChooseMenuItem("划线"); err != nil {
 		t.Fatalf("划线: %v menu=%v", err, tt.Menu())
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	marks = r.currentMarks()
 	if len(marks) != 1 || marks[0].Kind != markLine || marks[0].Quote != "HTML 段落可以加书签。" {

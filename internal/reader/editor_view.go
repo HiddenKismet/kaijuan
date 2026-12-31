@@ -44,9 +44,17 @@ func (r *Reader) editPane() bool {
 
 func (r *Reader) editorColumn(spec theme.Spec, zoom float32) {
 	if r.edit.mode == ModeEdit {
-		maxW := theme.Measure * theme.SizeBody * zoom
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Background(spec.Page), s.Align(s.Center), s.Padding(0, 24)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.MaxWidth(maxW), s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Background(spec.Page), s.Dynamic(func() s.Attr {
+			pad := documentPad()
+			// The editor keeps its own inset. Pull the column left so the
+			// text starts where the read-only page starts.
+			side := pad - 32
+			if side < 8 {
+				side = 8
+			}
+			return s.Padding(pad, side, 0, side)
+		})).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 				el := editor.View(r.edit.st).Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1))
 				if r.edit.focusEdit {
 					el.AutoFocus()
@@ -165,6 +173,7 @@ func (r *Reader) fillEditMenu(m *ui.Menu) {
 	item("save")
 	item("save-as")
 	m.Separator()
+	item("read")
 	item("edit")
 	item("source")
 	auto := "自动保存：关"

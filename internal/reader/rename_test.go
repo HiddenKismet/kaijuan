@@ -21,10 +21,14 @@ func TestRenameOpenFileFollowsNewName(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := os.Rename(a, b); err != nil {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), b) {
 		t.Fatalf("open path stayed %q after rename, err=%q texts=%q", r.path.Peek(), r.errText.Peek(), tt.Texts())
@@ -51,11 +55,15 @@ func TestDeleteOpenFileStillReportsMissing(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := os.Remove(a); err != nil {
 		t.Fatal(err)
 	}
 	r.checkDisk()
 	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.errText.Peek() == "" {
 		t.Fatalf("deleted file did not report missing: path=%q texts=%q", r.path.Peek(), tt.Texts())

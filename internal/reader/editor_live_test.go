@@ -41,6 +41,35 @@ func TestLivePreviewModeEditAndSource(t *testing.T) {
 	}
 }
 
+func TestLivePreviewReturnsAfterReadMode(t *testing.T) {
+	src := "# Title\n\nSome **bold** text\n"
+	r, tt, _ := openEditorDoc(t, src)
+	if len(r.EditorState().Replacements()) == 0 {
+		t.Fatal("edit mode opened without live preview")
+	}
+	if err := tt.Click("只读"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	enterEdit(t, tt)
+	st := r.EditorState()
+	if st == nil {
+		t.Fatal("editor missing")
+	}
+	if len(st.Replacements()) == 0 {
+		t.Fatal("live preview missing after returning from read mode")
+	}
+	found := false
+	for _, rep := range st.Replacements() {
+		if rep.Start >= 0 && rep.End <= len(src) && src[rep.Start:rep.End] == "**" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("bold markers still visible: %+v", st.Replacements())
+	}
+}
+
 func TestLivePreviewHidesAndRevealsMarkers(t *testing.T) {
 	src := "# Title\n\nSome **bold** and `code` and [link](https://example.com)\n"
 	spec := theme.Of(theme.Light)

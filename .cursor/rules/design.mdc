@@ -15,7 +15,7 @@ alwaysApply: true
 Reference: https://cuvii.dev/notes/zh/typography/. These rules take precedence over Typora 2.0's typography.
 
 - Take every font size from the named scale in `internal/theme`.
-- Limit body text to 40em so the measure scales with the font. Wide tables, diagrams and images may extend past it.
+- Let the body column follow the window width, with side padding. Do not keep it in a fixed center strip.
 - Leave clearly more space above a heading than below it. Give larger headings tighter line height.
 - Separate groups with spacing. Avoid decorative dividers; keep thematic breaks the author wrote.
 - Use Inter for Latin text ahead of a CJK sans. Apply negative tracking to Latin text only.

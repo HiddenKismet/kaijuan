@@ -94,6 +94,8 @@ func TestAltPageMovesInSidebarOrder(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Key(ui.Alt, ui.KeyPageDown)
 	tt.Frame()
 	if filepath.Base(r.path.Peek()) != "第2章.md" {
@@ -101,10 +103,14 @@ func TestAltPageMovesInSidebarOrder(t *testing.T) {
 	}
 	tt.Key(ui.Alt, ui.KeyPageDown)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if filepath.Base(r.path.Peek()) != "第10章.md" {
 		t.Fatalf("next after 2 %q", r.path.Peek())
 	}
 	tt.Key(ui.Alt, ui.KeyPageUp)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if filepath.Base(r.path.Peek()) != "第2章.md" {
 		t.Fatalf("prev %q", r.path.Peek())
@@ -134,13 +140,19 @@ func TestCollapsedFolderKeepsPrevNextDistinct(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("notes"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("b.md"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !samePath(r.path.Peek(), b) {
 		t.Fatalf("open nested %q", r.path.Peek())
@@ -148,6 +160,8 @@ func TestCollapsedFolderKeepsPrevNextDistinct(t *testing.T) {
 	if err := tt.Click("notes"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if names := namesOf(r.files.Peek()); len(names) != 1 || names[0] != "a.md" {
 		t.Fatalf("collapsed visible files %v", names)
@@ -175,6 +189,8 @@ func TestCollapsedFolderKeepsPrevNextDistinct(t *testing.T) {
 		t.Fatal("native next stayed disabled after collapse")
 	}
 	tt.Key(ui.Alt, ui.KeyPageUp)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if samePath(r.path.Peek(), a) {
 		t.Fatalf("Alt+PageUp jumped from the collapsed file to %q", r.path.Peek())
@@ -207,13 +223,19 @@ func TestSortMenuChangesSidebarOrder(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("排序"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.ChooseMenuItem("按修改时间排序"); err != nil {
 		t.Fatalf("sort menu: %v items=%v", err, tt.Menu())
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	got := namesOf(r.files.Peek())
 	if len(got) < 2 || got[0] != "zeta.md" || got[1] != "alpha.md" {
@@ -244,12 +266,16 @@ func TestNativeGotoMenuFollowsSidebarAfterExpandAndDiskChange(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if nativeGotoEnabled(native, "上一篇") {
 		t.Fatalf("collapsed folder left previous enabled: live=%q", r.neighborFile(-1))
 	}
 	if err := tt.Click("notes"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.neighborFile(-1) == "" {
 		t.Fatalf("expand did not reveal a previous file files=%v texts=%q", r.files.Peek(), tt.Texts())
@@ -262,6 +288,8 @@ func TestNativeGotoMenuFollowsSidebarAfterExpandAndDiskChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.neighborFile(1) == "" {
 		t.Fatalf("disk add did not create a next file: files=%v", namesOf(r.files.Peek()))
@@ -276,6 +304,8 @@ func TestNativeGotoMenuFollowsSidebarAfterExpandAndDiskChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.checkDisk()
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.neighborFile(-1) != "" || r.neighborFile(1) != "" {
 		t.Fatalf("disk remove left neighbors prev=%q next=%q", r.neighborFile(-1), r.neighborFile(1))

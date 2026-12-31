@@ -42,6 +42,8 @@ func TestWikiLinkOpensNote(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.source.Peek() != "# Alpha\n\nsee [[note]] and [[note|别名]] and [[note#细节]].\n" {
 		t.Fatalf("source rewritten: %q", r.source.Peek())
 	}
@@ -73,6 +75,8 @@ func TestWikiLinkIgnoredInCode(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	joined := strings.Join(tt.Texts(), "\n")
 	if !strings.Contains(joined, "[[note]]") {
 		t.Fatalf("code wikilink missing: %q", tt.Texts())
@@ -101,6 +105,8 @@ func TestWikiLinkIgnoredInHTMLCode(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	joined := strings.Join(tt.Texts(), "\n")
 	if !strings.Contains(joined, "[[note]]") {
@@ -134,6 +140,8 @@ func TestMissingPathWikiDoesNotOpenBasename(t *testing.T) {
 	r.OpenFolder(root)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	joined := strings.Join(tt.Texts(), "\n")
 	if !strings.Contains(joined, "[[notes/foo]]") {
@@ -188,6 +196,8 @@ func TestHoverPreviewLocalAndFootnote(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Hover("next"); err != nil {
 		t.Fatal(err)
 	}
@@ -222,6 +232,8 @@ func TestHoverPreviewAnchorSection(t *testing.T) {
 	t.Cleanup(r.Close)
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if err := tt.Hover("sec"); err != nil {
 		t.Fatal(err)
@@ -309,11 +321,15 @@ func TestBacklinksInInfoPane(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("信息"); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
+		tt.Frame()
+		r.ShowRead()
 		tt.Frame()
 		if tt.HasText("反向链接") && tt.HasText("b.md") && tt.HasText("c.md") {
 			break
@@ -395,6 +411,8 @@ func TestMissingPathWikiStaysUnresolved(t *testing.T) {
 	r.OpenFolder(root)
 	tt := ui.NewTester(r.View, 900, 640)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	joined := strings.Join(tt.Texts(), "\n")
 	if !strings.Contains(joined, "[[notes/foo]]") || !strings.Contains(joined, "[[notes/foo|别名]]") {

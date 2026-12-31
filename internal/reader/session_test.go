@@ -62,6 +62,8 @@ func TestRestoreLastAndRememberRecent(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	restored.ShowRead()
+	tt.Frame()
 	if !tt.HasText("Beta last") {
 		t.Fatalf("last file missing: %q", tt.Texts())
 	}
@@ -102,6 +104,8 @@ func TestRestoreLastFolderWhenLastMissing(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("打开一份 Markdown") {
 		t.Fatalf("welcome missing after folder restore: %q", tt.Texts())
 	}
@@ -126,6 +130,8 @@ func TestMissingLastShowsWelcome(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("打开一份 Markdown") || !tt.HasText("打开文件") {
 		t.Fatalf("welcome missing: %q", tt.Texts())
 	}
@@ -141,6 +147,8 @@ func TestColdStartWelcome(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("打开一份 Markdown") || !tt.HasText("打开文件") {
 		t.Fatalf("welcome missing: %q", tt.Texts())
@@ -167,6 +175,8 @@ func TestSidebarListsCurrentFileOnce(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if tt.HasText("最近打开") {
 		t.Fatalf("open document listed recent: %q", tt.Texts())
@@ -210,6 +220,8 @@ func TestRecentOpenableFromWelcomeAndMenu(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("最近打开") || !tt.HasText("alpha.md") {
 		t.Fatalf("welcome recent missing: %q", tt.Texts())
 	}
@@ -217,23 +229,33 @@ func TestRecentOpenableFromWelcomeAndMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("Alpha recent") {
 		t.Fatalf("welcome recent did not open: %q", tt.Texts())
 	}
 
 	r.showWelcome()
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("菜单"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if err := tt.Click("最近打开"); err != nil {
 		t.Fatalf("file menu recent missing: %v texts=%q menu=%q", err, tt.Texts(), tt.Menu())
 	}
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if err := tt.Click("alpha.md"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("Alpha recent") {
 		t.Fatalf("menu recent did not open: %q", tt.Texts())

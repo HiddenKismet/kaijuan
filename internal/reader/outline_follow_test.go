@@ -32,6 +32,8 @@ func TestOutlineFollowsOpenedFile(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	tt.Frame()
 	settleOutline(tt)
 	if got := outlineTexts(r); len(got) != 2 || got[0] != "Alpha" || got[1] != "Later" {

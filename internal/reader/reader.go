@@ -785,6 +785,8 @@ func (r *Reader) makeOptions() *mdview.Options {
 	}
 	md.FontSize = spec.FontSize * z
 	md.LineHeight = theme.LineHeightFor(r.source.Peek())
+	md.Measure = 0
+	md.WideMeasure = 0
 	o := &mdview.Options{
 		Theme: &md,
 		OnLink: func(url string) bool {

@@ -21,14 +21,20 @@ func TestDemoMarkdownOpens(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasText("含中文的文本公式") {
 		tt.Scroll(ui.Point{X: 700, Y: 400}, 0, 1400)
+		tt.Frame()
+		r.ShowRead()
 		tt.Frame()
 	}
 	if !tt.HasText("含中文的文本公式") {
 		t.Fatalf("demo math line missing: %q", tt.Texts())
 	}
 	tt.Scroll(ui.Point{X: 700, Y: 400}, 0, 1500)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasText("含中文的文本公式") {
 		t.Fatalf("demo math line missing after scroll: %q", tt.Texts())
@@ -67,8 +73,12 @@ func TestInlineMathBaseline(t *testing.T) {
 			t.Cleanup(tt.Close)
 			tt.SetLocale("zh-Hans")
 			tt.Frame()
+			r.ShowRead()
+			tt.Frame()
 			if tc.scroll > 0 {
 				tt.Scroll(ui.Point{X: tc.w / 2, Y: tc.h / 2}, 0, tc.scroll)
+				tt.Frame()
+				r.ShowRead()
 				tt.Frame()
 			}
 			textBot, mathBot, ok := measureRedMathLine(tt.Image())
@@ -113,6 +123,8 @@ func TestCJKFractionGap(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	gap, ok := measureFractionGap(tt.Image())
 	if !ok {
 		t.Fatal("fraction bar missing")
@@ -153,6 +165,8 @@ func TestDemoFractionHangsBelowText(t *testing.T) {
 				tt.Scroll(ui.Point{X: 550, Y: 380}, 0, tc.scroll)
 			}
 			tt.Frame()
+			r.ShowRead()
+			tt.Frame()
 			tt.Advance(0)
 			textBot, mathBot, ok := measureFractionHang(tt.Image())
 			if !ok {
@@ -189,6 +203,8 @@ func TestDisplayMathCentered(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	cx, ok := mathBandCenter(tt.Image())
 	if !ok {
 		t.Fatal("display math missing")
@@ -208,6 +224,8 @@ func TestWideDisplayMathFits(t *testing.T) {
 	const width = 480
 	tt := ui.NewTester(r.View, width, 760)
 	t.Cleanup(tt.Close)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	tt.Frame()
 	cx, right, ok := mathBandEdges(tt.Image())
@@ -233,6 +251,8 @@ func TestNarrowKeepsPage(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if tt.HasText("信息") || tt.HasText("打开文件") {
 		t.Fatalf("narrow window still shows panels: %q", tt.Texts())
 	}
@@ -248,6 +268,8 @@ func TestIndependentPanels(t *testing.T) {
 	tt := ui.NewTester(r.View, 1100, 760)
 	t.Cleanup(tt.Close)
 	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	r.ToggleLeft()
 	tt.Frame()

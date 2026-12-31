@@ -2,7 +2,7 @@
   "name": "开卷",
   "slug": "kaijuan",
   "identifier": "com.hiddenkismet.kaijuan",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "icon": "internal/brand/icon.png",
   "fileAssociations": [
     {

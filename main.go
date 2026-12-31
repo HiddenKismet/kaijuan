@@ -71,6 +71,7 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			{Role: mygo.RoleCopy},
 			{Role: mygo.RoleSelectAll},
 			item(cmds["find"]),
+			item(cmds["read"]),
 			item(cmds["edit"]),
 			item(cmds["bookmark"]),
 			item(cmds["quick-open"]),

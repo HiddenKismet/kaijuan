@@ -22,6 +22,8 @@ func TestLocalImageQueryAndFragmentPaint(t *testing.T) {
 	tt := ui.NewTester(r.View, 900, 700)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	waitForImages(tt)
 	if n := countBlue(tt.Image()); n < 20 {
 		t.Fatalf("local image with a query or fragment did not paint, blue=%d texts=%q", n, tt.Texts())

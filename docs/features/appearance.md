@@ -4,7 +4,7 @@
 
 ## 主题
 
-查看菜单提供浅色主题、深色主题和跟随系统。跟随系统时，阅读器把 MyGo 的外观设为 `ThemeSystem`，用 `Theme.IsDark` 选出浅色或深色配色，并在 `Theme.OnUpdated` 时重算。Ctrl+T 仍切换浅色和深色。当前若是跟随系统，Ctrl+T 会改成与此刻配色相反的固定主题。
+查看菜单和标题栏右上角的「主题」提供浅色主题、深色主题和跟随系统。跟随系统时，阅读器把 MyGo 的外观设为 `ThemeSystem`，用 `Theme.IsDark` 选出浅色或深色配色，并在 `Theme.OnUpdated` 时重算。Ctrl+T 仍切换浅色和深色。当前若是跟随系统，Ctrl+T 会改成与此刻配色相反的固定主题。
 
 ## 窗口
 

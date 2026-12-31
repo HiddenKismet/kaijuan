@@ -46,6 +46,8 @@ func openDetailsDoc(t *testing.T, src string) (*Reader, *ui.Tester) {
 	tt := ui.NewTester(r.View, 1280, 800)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	return r, tt
 }
 
@@ -62,6 +64,8 @@ func TestDetailsHeadingSlugScrolls(t *testing.T) {
 	clickLink(t, tt, "go")
 	tt.Advance(80 * time.Millisecond)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.scroll.Y() <= 0 {
 		t.Fatalf("details heading slug did not scroll: y=%v", r.scroll.Y())
 	}
@@ -77,6 +81,8 @@ func TestClosedDetailsHeadingSlugOpensAndScrolls(t *testing.T) {
 	clickLink(t, tt, "go")
 	tt.Advance(80 * time.Millisecond)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if !tt.HasExactText("▾") {
 		t.Fatalf("closed details stayed closed: %q", tt.Texts())
 	}
@@ -91,6 +97,8 @@ func TestOutlineScrollsToHeadingInsideDetails(t *testing.T) {
 	r, tt := openDetailsDoc(t, detailsAnchorDoc(true, "inner-head"))
 	tt.ClickAt(ui.Point{X: 1100, Y: 90})
 	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.scroll.Y() <= 0 {
 		t.Fatalf("outline did not scroll to the details heading: y=%v", r.scroll.Y())
@@ -108,6 +116,8 @@ func TestLinkInsideDetailsScrollsToOuterHeading(t *testing.T) {
 	r, tt := openDetailsDoc(t, b.String())
 	clickLink(t, tt, "go")
 	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.scroll.Y() <= 0 {
 		t.Fatalf("link inside details did not scroll to the outer heading: y=%v", r.scroll.Y())
@@ -142,6 +152,8 @@ func TestNestedDetailsHeadingSlugScrolls(t *testing.T) {
 	clickLink(t, tt, "go")
 	tt.Advance(80 * time.Millisecond)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.scroll.Y() <= 0 {
 		t.Fatalf("nested details heading slug did not scroll: y=%v", r.scroll.Y())
 	}
@@ -156,6 +168,8 @@ func TestClosedNestedDetailsHeadingSlugOpensAndScrolls(t *testing.T) {
 	}
 	clickLink(t, tt, "go")
 	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if r.scroll.Y() <= 0 {
 		t.Fatalf("closed nested details heading slug did not scroll: y=%v", r.scroll.Y())
@@ -172,6 +186,8 @@ func TestOutlineScrollsToHeadingInsideNestedDetails(t *testing.T) {
 	tt.ClickAt(ui.Point{X: 1100, Y: 90})
 	tt.Advance(80 * time.Millisecond)
 	tt.Frame()
+	r.ShowRead()
+	tt.Frame()
 	if r.scroll.Y() <= 0 {
 		t.Fatalf("outline did not scroll to the nested details heading: y=%v", r.scroll.Y())
 	}
@@ -182,6 +198,8 @@ func TestClosedDetailsHTMLIDOpensAndScrolls(t *testing.T) {
 	r, tt := openDetailsDoc(t, detailsAnchorDoc(false, "mark"))
 	clickLink(t, tt, "go")
 	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	r.ShowRead()
 	tt.Frame()
 	if !tt.HasExactText("▾") {
 		t.Fatalf("closed details stayed closed for the html id: %q", tt.Texts())
