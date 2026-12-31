@@ -1,0 +1,24 @@
+{
+  "name": "开卷",
+  "slug": "kaijuan",
+  "identifier": "com.hiddenkismet.kaijuan",
+  "version": "0.1.0",
+  "icon": "internal/brand/icon.png",
+  "fileAssociations": [
+    {
+      "ext": ["md", "markdown", "mdown"],
+      "name": "Markdown",
+      "mimeType": "text/markdown"
+    }
+  ],
+  "linux": {
+    "comment": "原生 Markdown 阅读器",
+    "categories": ["Office"],
+    "command": "kaijuan",
+    "webview": false,
+    "formats": ["deb", "rpm"]
+  },
+  "windows": {
+    "displayName": "开卷"
+  }
+}
