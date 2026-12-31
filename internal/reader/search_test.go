@@ -235,6 +235,113 @@ func TestFolderSearchSkipsCommentsAndLandsOnListedHit(t *testing.T) {
 	}
 }
 
+func TestFolderSearchLandsPastHiddenMarkup(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.md")
+	src := "see [label](https://example.com/needle)\n\nfirst needle here\n\nsecond needle here\n"
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("see label") && !tt.HasText("label") {
+		t.Fatalf("link text missing: %q", tt.Texts())
+	}
+	if tt.HasText("https://example.com/needle") {
+		t.Fatalf("link URL stayed visible: %q", tt.Texts())
+	}
+	r.OpenFolderSearch()
+	tt.Frame()
+	tt.Type("needle")
+	waitSearch(t, tt, r)
+	groups := r.search.groups.Peek()
+	if len(groups) != 1 || len(groups[0].Hits) != 2 {
+		t.Fatalf("hidden URL listed: %#v status=%q", groups, r.search.status.Peek())
+	}
+	if err := tt.Click("first needle here"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 10; i++ {
+		tt.Frame()
+		tt.Advance(0)
+	}
+	if r.found.Count() != 2 {
+		t.Fatalf("find count %d, want 2 visible matches", r.found.Count())
+	}
+	if r.match.Peek() != 0 {
+		t.Fatalf("click landed on match %d, want the listed first visible hit", r.match.Peek())
+	}
+}
+
+func TestFolderSearchLandsPastHiddenImageTarget(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.md")
+	src := "![pic](needle.png)\n\nfirst needle here\n\nsecond needle here\n"
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.OpenFolderSearch()
+	tt.Frame()
+	tt.Type("needle")
+	waitSearch(t, tt, r)
+	groups := r.search.groups.Peek()
+	if len(groups) != 1 || len(groups[0].Hits) != 2 {
+		t.Fatalf("hidden image target listed: %#v status=%q", groups, r.search.status.Peek())
+	}
+	if err := tt.Click("first needle here"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 10; i++ {
+		tt.Frame()
+		tt.Advance(0)
+	}
+	if r.found.Count() != 2 {
+		t.Fatalf("find count %d, want 2 visible matches", r.found.Count())
+	}
+	if r.match.Peek() != 0 {
+		t.Fatalf("click landed on match %d, want the listed first visible hit", r.match.Peek())
+	}
+}
+
+func TestFolderSearchFindsIndentedCodeComment(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.md")
+	src := "para\n\n    <!-- hidden-code-token -->\n"
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if !tt.HasText("<!-- hidden-code-token -->") && !tt.HasText("hidden-code-token") {
+		t.Fatalf("indented code stayed hidden: %q", tt.Texts())
+	}
+	r.OpenFolderSearch()
+	tt.Frame()
+	tt.Type("hidden-code-token")
+	waitSearch(t, tt, r)
+	if r.search.status.Peek() == "没有找到" {
+		t.Fatalf("indented code was not searched: %q groups=%#v", tt.Texts(), r.search.groups.Peek())
+	}
+	groups := r.search.groups.Peek()
+	if len(groups) != 1 || len(groups[0].Hits) != 1 {
+		t.Fatalf("indented code hits %#v status=%q", groups, r.search.status.Peek())
+	}
+}
+
 func TestFolderSearchCancelsStaleQuery(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "a.md")

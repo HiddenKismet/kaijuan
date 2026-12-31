@@ -191,6 +191,50 @@ func TestScanSkipsHTMLComments(t *testing.T) {
 	}
 }
 
+func TestScanSkipsHiddenLinkAndImageTargets(t *testing.T) {
+	dir := t.TempDir()
+	link := "see [label](https://example.com/needle)\n\nfirst needle here\n\nsecond needle here\n"
+	if err := os.WriteFile(filepath.Join(dir, "link.md"), []byte(link), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	img := "![pic](needle.png)\n\nfirst needle here\n\nsecond needle here\n"
+	if err := os.WriteFile(filepath.Join(dir, "img.md"), []byte(img), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	groups, _ := Scan(dir, "needle", ScanOpt{})
+	byName := map[string][]Hit{}
+	for _, g := range groups {
+		byName[filepath.Base(g.Path)] = g.Hits
+	}
+	for _, name := range []string{"link.md", "img.md"} {
+		hits := byName[name]
+		if len(hits) != 2 {
+			t.Fatalf("%s listed hidden markup: %#v", name, hits)
+		}
+		if hits[0].Occurrence != 0 || hits[1].Occurrence != 1 {
+			t.Fatalf("%s occurrence %#v", name, hits)
+		}
+		if hits[0].Preview != "first needle here" || hits[1].Preview != "second needle here" {
+			t.Fatalf("%s preview %#v", name, hits)
+		}
+	}
+}
+
+func TestScanFindsIndentedCodeComments(t *testing.T) {
+	dir := t.TempDir()
+	src := "para\n\n    <!-- hidden-code-token -->\n"
+	if err := os.WriteFile(filepath.Join(dir, "code.md"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	groups, _ := Scan(dir, "hidden-code-token", ScanOpt{})
+	if len(groups) != 1 || len(groups[0].Hits) != 1 {
+		t.Fatalf("indented code comment missing: %#v", groups)
+	}
+	if groups[0].Hits[0].Occurrence != 0 {
+		t.Fatalf("occurrence %#v", groups[0].Hits)
+	}
+}
+
 func TestScanCapsAndHonorsCancel(t *testing.T) {
 	dir := t.TempDir()
 	var b strings.Builder
