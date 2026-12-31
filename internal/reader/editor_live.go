@@ -3,6 +3,7 @@ package reader
 import (
 	"sort"
 	"strings"
+	"sync"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,6 +14,67 @@ import (
 	"mdreader/internal/mdview"
 	"mdreader/internal/theme"
 )
+
+type liveImageEntry struct {
+	loading bool
+	loaded  bool
+	failed  bool
+	src     ui.ImageSource
+	waiters []func(ui.ImageSource, bool)
+}
+
+type liveImageCache struct {
+	mu      sync.Mutex
+	entries map[string]*liveImageEntry
+}
+
+func newLiveImageCache() *liveImageCache {
+	return &liveImageCache{entries: map[string]*liveImageEntry{}}
+}
+
+func (c *liveImageCache) load(dest, dir string, fetch func(string, string) (ui.ImageSource, error), done func(ui.ImageSource, bool)) (started bool) {
+	key := dir + "\x00" + dest
+	c.mu.Lock()
+	e := c.entries[key]
+	if e == nil {
+		e = &liveImageEntry{}
+		c.entries[key] = e
+	}
+	if e.loaded {
+		src, failed := e.src, e.failed
+		c.mu.Unlock()
+		if done != nil {
+			done(src, failed)
+		}
+		return false
+	}
+	if done != nil {
+		e.waiters = append(e.waiters, done)
+	}
+	if e.loading {
+		c.mu.Unlock()
+		return false
+	}
+	e.loading = true
+	c.mu.Unlock()
+
+	go func() {
+		got, err := fetch(dest, dir)
+		failed := err != nil || got == nil
+		c.mu.Lock()
+		e.loading = false
+		e.loaded = true
+		e.failed = failed
+		e.src = got
+		waiters := e.waiters
+		e.waiters = nil
+		c.mu.Unlock()
+		for _, fn := range waiters {
+			fn(got, failed)
+		}
+	}()
+	return true
+}
 
 type livePreviewState struct {
 	mode       Mode
@@ -27,11 +89,11 @@ type livePreviewState struct {
 }
 
 type liveHooks struct {
-	toggleTask func(start, end int, checked bool)
-	jumpLine   func(line int)
-	showImage  func(dest, alt string, line int)
+	toggleTask  func(start, end int, checked bool)
+	jumpLine    func(line int)
+	showImage   func(dest, alt string, line int)
 	showMermaid func(code string, line int)
-	showTable  func(src string, line int)
+	showTable   func(src string, line int)
 }
 
 func (r *Reader) applyEditorMode(spec theme.Spec, zoom float32) {
@@ -104,26 +166,27 @@ func (r *Reader) syncLivePreview(spec theme.Spec, zoom float32) {
 		return
 	}
 	dir := r.imageDir()
+	jumpLine := func(line int) {
+		if r.edit != nil && r.edit.st != nil {
+			r.edit.st.GoTo(editor.Pos{Line: line})
+			if r.edit.edView.Valid() {
+				r.edit.edView.Focus()
+			}
+		}
+	}
 	hooks := liveHooks{
 		toggleTask: func(start, end int, checked bool) {
 			r.toggleTaskAt(start, end, checked)
 		},
-		jumpLine: func(line int) {
-			if r.edit != nil && r.edit.st != nil {
-				r.edit.st.GoTo(editor.Pos{Line: line})
-				if r.edit.edView.Valid() {
-					r.edit.edView.Focus()
-				}
-			}
-		},
+		jumpLine: jumpLine,
 		showImage: func(dest, alt string, line int) {
-			r.liveImageBlock(dest, alt, dir, line)
+			r.liveImageBlock(dest, alt, dir, line, jumpLine)
 		},
 		showMermaid: func(code string, line int) {
-			r.liveMermaidBlock(code, spec, zoom, line)
+			r.liveMermaidBlock(code, spec, zoom, line, jumpLine)
 		},
 		showTable: func(tblSrc string, line int) {
-			r.liveTableBlock(tblSrc, spec, zoom, line)
+			r.liveTableBlock(tblSrc, spec, zoom, line, jumpLine)
 		},
 	}
 	data := buildLivePreview(src, cursorLine, spec, zoom, hooks)
@@ -172,28 +235,27 @@ func (r *Reader) toggleTaskAt(start, end int, checked bool) {
 	r.bumpEdit()
 }
 
-func (r *Reader) liveImageBlock(dest, alt, dir string, line int) {
+func (r *Reader) liveImageBlock(dest, alt, dir string, line int, jumpLine func(int)) {
+	if r.edit.liveImgs == nil {
+		r.edit.liveImgs = newLiveImageCache()
+	}
 	c := ui.Current()
 	shown := ui.NewSignal[ui.ImageSource](nil)
 	failed := ui.NewSignal(false)
-	go func() {
-		got, err := r.images.Load(dest, dir)
+	r.edit.liveImgs.load(dest, dir, r.images.Load, func(got ui.ImageSource, isFailed bool) {
 		c.Post(func() {
-			if err != nil || got == nil {
+			if isFailed || got == nil {
 				failed.Set(true)
 				return
 			}
 			shown.Set(got)
 		})
-	}()
+	})
 	box := ui.Column().
 		Style(s.Width(s.Fill), s.Padding(8, 0), s.Align(s.Center), s.Cursor(s.CursorPointer)).
 		OnClick(func() {
-			if r.edit != nil && r.edit.st != nil {
-				r.edit.st.GoTo(editor.Pos{Line: line})
-				if r.edit.edView.Valid() {
-					r.edit.edView.Focus()
-				}
+			if jumpLine != nil {
+				jumpLine(line)
 			}
 		})
 	box.Children(func() {
@@ -216,15 +278,12 @@ func (r *Reader) liveImageBlock(dest, alt, dir string, line int) {
 	})
 }
 
-func (r *Reader) liveMermaidBlock(code string, spec theme.Spec, zoom float32, line int) {
+func (r *Reader) liveMermaidBlock(code string, spec theme.Spec, zoom float32, line int, jumpLine func(int)) {
 	ui.Column().
 		Style(s.Width(s.Fill), s.Padding(8, 0), s.Align(s.Center), s.Cursor(s.CursorPointer)).
 		OnClick(func() {
-			if r.edit != nil && r.edit.st != nil {
-				r.edit.st.GoTo(editor.Pos{Line: line})
-				if r.edit.edView.Valid() {
-					r.edit.edView.Focus()
-				}
+			if jumpLine != nil {
+				jumpLine(line)
 			}
 		}).
 		Children(func() {
@@ -232,7 +291,7 @@ func (r *Reader) liveMermaidBlock(code string, spec theme.Spec, zoom float32, li
 		})
 }
 
-func (r *Reader) liveTableBlock(tblSrc string, spec theme.Spec, zoom float32, line int) {
+func (r *Reader) liveTableBlock(tblSrc string, spec theme.Spec, zoom float32, line int, jumpLine func(int)) {
 	md := *spec.Markdown
 	md.FontSize = theme.SizeBody * zoom
 	md.LineHeight = 1.6
@@ -244,11 +303,8 @@ func (r *Reader) liveTableBlock(tblSrc string, spec theme.Spec, zoom float32, li
 	ui.Column().
 		Style(s.Width(s.Fill), s.Padding(6, 0), s.Cursor(s.CursorPointer)).
 		OnClick(func() {
-			if r.edit != nil && r.edit.st != nil {
-				r.edit.st.GoTo(editor.Pos{Line: line})
-				if r.edit.edView.Valid() {
-					r.edit.edView.Focus()
-				}
+			if jumpLine != nil {
+				jumpLine(line)
 			}
 		}).
 		Children(func() {
@@ -319,20 +375,23 @@ func (li lineIndex) lineEnd(src string, line int) int {
 	return end
 }
 
-func headingScale(level int, base float32) (size float32, weight int, lineHeight float32) {
+func headingScale(level int, zoom float32) (size float32, weight int, lineHeight float32) {
+	if zoom <= 0 {
+		zoom = 1
+	}
 	switch level {
 	case 1:
-		return base * 2.0, 700, 1.25
+		return theme.SizeH1 * zoom, 700, 1.25
 	case 2:
-		return base * 1.5, 700, 1.3
+		return theme.SizeH2 * zoom, 650, 1.3
 	case 3:
-		return base * 1.25, 600, 1.35
+		return theme.SizeH3 * zoom, 600, 1.4
 	case 4:
-		return base * 1.1, 600, 1.4
+		return theme.SizeH4 * zoom, 600, 1.5
 	case 5:
-		return base * 1.0, 600, 1.45
+		return theme.SizeH5 * zoom, 600, 1.5
 	default:
-		return base * 0.92, 600, 1.45
+		return theme.SizeH6 * zoom, 600, 1.5
 	}
 }
 
@@ -409,7 +468,7 @@ func buildLivePreview(src string, cursorLine int, spec theme.Spec, zoom float32,
 
 		switch b.Kind {
 		case parser.Heading:
-			sz, wt, lh := headingScale(b.Level, base)
+			sz, wt, lh := headingScale(b.Level, zoom)
 			for ln := sLine; ln <= eLine; ln++ {
 				out.styles = append(out.styles, editor.LineStyle{
 					Line:       ln,
@@ -462,15 +521,23 @@ func buildLivePreview(src string, cursorLine int, spec theme.Spec, zoom float32,
 				hide(lStart, lEnd)
 				blocked = append(blocked, span{lStart, lEnd})
 				lineNum := sLine
+				jumpLine := hooks.jumpLine
 				out.blocks = append(out.blocks, editor.Block{
-					Line:   lineNum,
-					Height: 17,
-					Label:  "分割线",
-					Key:    "hr:" + itoa(lineNum),
+					Line:        lineNum,
+					Height:      17,
+					Interactive: true,
+					Label:       "分割线",
+					Key:         "hr:" + itoa(lineNum),
 					Content: func(e ui.Element, _ editor.Block) {
-						e.Style(s.Padding(8, 0), s.Cursor(s.CursorPointer)).Children(func() {
-							ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(spec.Hairline))
-						})
+						e.Style(s.Padding(8, 0), s.Cursor(s.CursorPointer)).
+							OnClick(func() {
+								if jumpLine != nil {
+									jumpLine(lineNum)
+								}
+							}).
+							Children(func() {
+								ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(spec.Hairline))
+							})
 					},
 				})
 			}
