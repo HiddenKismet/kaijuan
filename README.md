@@ -90,6 +90,12 @@
 .\build.ps1 -Shots  # 生成截图到 build\shots，对照图到 build\compare
 ```
 
+安装包用 MyGo 打包。Linux 上要先装 NSIS，Windows 安装包才能做出来；macOS 的磁盘映像要在 Mac 上打。
+
+```sh
+GOFLAGS=-tags=mygo_nowebview go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.19 build -platform darwin/arm64,darwin/amd64,windows/amd64,linux/amd64
+```
+
 跑起来很简单：
 
 ```powershell
