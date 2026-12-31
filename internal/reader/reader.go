@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	filesUI    *filesUI
 }
 
 type Options struct {
@@ -156,6 +157,7 @@ func New(o Options) *Reader {
 		viewW:     ui.NewSignal(float32(0)),
 		expanded:  map[string]bool{},
 	}
+	r.loadFilesPrefs()
 	r.found = r.newHighlight()
 	if o.Path != "" {
 		r.Open(o.Path, false)
@@ -225,7 +227,7 @@ func (r *Reader) rebuildFiles() {
 	if r.expanded == nil {
 		r.expanded = map[string]bool{}
 	}
-	r.files.Set(ListTree(r.rootDir, r.path.Peek(), r.expanded))
+	r.files.Set(r.listSidebarFiles())
 }
 
 func (r *Reader) toggleDir(path string) {
@@ -650,6 +652,7 @@ func (r *Reader) save() {
 		LastFolder: r.rootDir,
 		Recent:     r.recent.Peek(),
 	})
+	r.saveFilesPrefs()
 }
 
 func (r *Reader) retitle() {
@@ -720,13 +723,8 @@ func (r *Reader) makeOptions() *mdview.Options {
 				})
 			},
 		},
-		Menu: func(m *ui.Menu, selection string) {
-			m.Separator()
-			for _, cmd := range r.commands() {
-				c := cmd
-				m.Item(c.Label).OnClick(c.Run)
-			}
-		},
+		LinkMenu: r.fillLinkMenu,
+		Menu:     func(m *ui.Menu, selection string) { r.fillDocMenu(m, r.docSelection()) },
 	}
 	o.Extensions = parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter
 	o.EnableFrontmatter()

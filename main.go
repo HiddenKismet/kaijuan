@@ -68,18 +68,19 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			{Role: mygo.RoleSelectAll},
 			item(cmds["find"]),
 		}},
-		{Label: "查看", Submenu: []*mygo.MenuItem{
+		{Label: "查看", Submenu: append([]*mygo.MenuItem{
 			item(cmds["sidebar"]),
 			item(cmds["theme"]),
 			mygo.Separator(),
 			item(cmds["zoom-in"]),
 			item(cmds["zoom-out"]),
 			item(cmds["zoom-reset"]),
-		}},
-		{Label: "转到", Submenu: []*mygo.MenuItem{
+			mygo.Separator(),
+		}, reader.FilesViewItems(r)...)},
+		{Label: "转到", Submenu: append([]*mygo.MenuItem{
 			item(cmds["back"]),
 			item(cmds["forward"]),
-		}},
+		}, reader.FilesGotoItems(r)...)},
 		{Label: "帮助", Submenu: []*mygo.MenuItem{
 			item(cmds["help"]),
 		}},
