@@ -382,7 +382,7 @@ func TestTabsScreenshot(t *testing.T) {
 	if !tt.HasText("alpha.md") || !tt.HasText("beta.md") || !tt.HasText("Beta tab") {
 		t.Fatalf("screenshot state: %q", tt.Texts())
 	}
-	out := "/opt/cursor/artifacts/tabs.png"
+	out := filepath.Join(t.TempDir(), "tabs.png")
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -22,14 +23,15 @@ type tab struct {
 }
 
 type tabSet struct {
-	items     []tab
-	i         int
-	rev       *ui.Signal[int]
+	items      []tab
+	i          int
+	rev        *ui.Signal[int]
 	wantNew    bool
 	switching  bool
 	historyNav bool
 	restored   bool
-	pending   []pendingLaunch
+	pendingMu  sync.Mutex
+	pending    []pendingLaunch
 }
 
 type pendingLaunch struct {
@@ -379,6 +381,9 @@ func (r *Reader) refreshHeadsSoon() {
 }
 
 func (r *Reader) closeTab() {
+	if r.tabs == nil {
+		return
+	}
 	r.closeTabAt(r.tabs.i)
 }
 
@@ -536,9 +541,12 @@ func (r *Reader) saveTabs() {
 	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		_ = os.Remove(tmp)
 		return
 	}
-	_ = os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+	}
 }
 
 // HoldInstance asks MyGo for the single-instance lock. The second process
@@ -576,7 +584,9 @@ func (r *Reader) openSecondInstance(args []string, wd string) {
 		r.initTabs()
 	}
 	if r.win == nil && r.post == nil {
+		r.tabs.pendingMu.Lock()
 		r.tabs.pending = append(r.tabs.pending, pendingLaunch{args: args, wd: wd})
+		r.tabs.pendingMu.Unlock()
 		return
 	}
 	run := func() { r.applySecondInstance(args, wd) }
@@ -588,11 +598,16 @@ func (r *Reader) openSecondInstance(args []string, wd string) {
 }
 
 func (r *Reader) flushSecondInstance() {
-	if r.tabs == nil || len(r.tabs.pending) == 0 {
+	if r.tabs == nil {
 		return
 	}
+	r.tabs.pendingMu.Lock()
 	pending := r.tabs.pending
 	r.tabs.pending = nil
+	r.tabs.pendingMu.Unlock()
+	if len(pending) == 0 {
+		return
+	}
 	for _, p := range pending {
 		r.applySecondInstance(p.args, p.wd)
 	}

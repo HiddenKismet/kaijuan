@@ -3,6 +3,7 @@ package reader
 import (
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode"
 
 	s "github.com/egoist/mygo/style"
@@ -12,9 +13,29 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"mdreader/internal/mdview"
+	"mdreader/internal/theme"
 )
 
+type htmlEnv struct {
+	spec    theme.Spec
+	zoom    float32
+	dir     string
+	breaks  bool
+	pending *atomic.Int32
+	options func() *mdview.Options
+}
+
 func (r *Reader) renderHTML(raw string) {
+	r.renderHTMLWith(raw, htmlEnv{
+		spec:    r.spec(),
+		zoom:    r.zoomOr1(),
+		dir:     r.imageDir(),
+		breaks:  r.look != nil && r.look.breaks.Peek(),
+		options: r.htmlOptions,
+	})
+}
+
+func (r *Reader) renderHTMLWith(raw string, env htmlEnv) {
 	raw = keepAngleAutolinks(raw)
 	nodes, err := html.ParseFragment(strings.NewReader(raw), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
 	if err != nil || len(nodes) == 0 {
@@ -26,8 +47,8 @@ func (r *Reader) renderHTML(raw string) {
 			center = true
 		}
 	}
-	gap := r.spec().FontSize * r.zoomOr1()
-	show := func() { r.emitHTML(nodes, center) }
+	gap := env.spec.FontSize * exportZoom(env.zoom)
+	show := func() { r.emitHTML(nodes, center, env) }
 	if center {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(gap), s.TextAlign(s.Center)).Children(show)
 		return
@@ -35,7 +56,8 @@ func (r *Reader) renderHTML(raw string) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(gap)).Children(show)
 }
 
-func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
+func (r *Reader) emitHTML(nodes []*html.Node, center bool, env htmlEnv) {
+	breaks := env.breaks
 	var md strings.Builder
 	flush := func() {
 		src := strings.TrimSpace(md.String())
@@ -44,10 +66,10 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			return
 		}
 		if onlyBreaks(src) {
-			ui.Box().Style(s.Height(r.spec().FontSize * r.zoomOr1() * 0.4))
+			ui.Box().Style(s.Height(env.spec.FontSize * exportZoom(env.zoom) * 0.4))
 			return
 		}
-		o := r.htmlOptions()
+		o := env.options()
 		el := mdview.View(src, o)
 		el.Style(s.Width(s.Fill))
 		if center {
@@ -61,7 +83,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 		flush()
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			for _, pic := range imgs {
-				r.showHTMLImage(attrOf(pic.n, "src"), attrOf(pic.n, "alt"), attrOf(pic.n, "width"), true, pic.href)
+				r.showHTMLImageWith(attrOf(pic.n, "src"), attrOf(pic.n, "alt"), attrOf(pic.n, "width"), true, pic.href, env)
 			}
 		})
 	}
@@ -74,7 +96,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 		case html.CommentNode:
 			return
 		case html.TextNode:
-			md.WriteString(escapeMD(collapseHTMLSpace(n.Data)))
+			md.WriteString(escapeMD(htmlSpace(n.Data, breaks)))
 			return
 		case html.ElementNode:
 		default:
@@ -88,7 +110,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			return
 		case "img":
 			flush()
-			r.showHTMLImage(attrOf(n, "src"), attrOf(n, "alt"), attrOf(n, "width"), false, "")
+			r.showHTMLImageWith(attrOf(n, "src"), attrOf(n, "alt"), attrOf(n, "width"), false, "", env)
 		case "br":
 			md.WriteString("  \n")
 		case "hr":
@@ -103,7 +125,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			flush()
 		case "blockquote":
 			flush()
-			inner := strings.TrimSpace(htmlMarkdown(n))
+			inner := strings.TrimSpace(htmlMarkdown(n, breaks))
 			for _, line := range strings.Split(inner, "\n") {
 				md.WriteString("> ")
 				md.WriteString(line)
@@ -115,9 +137,9 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			flush()
 			inner := childNodes(n)
 			centered := center || strings.EqualFold(attrOf(n, "align"), "center")
-			show := func() { r.emitHTML(inner, centered) }
+			show := func() { r.emitHTML(inner, centered, env) }
 			if centered {
-				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.TextAlign(s.Center), s.Gap(r.spec().FontSize*r.zoomOr1())).Children(show)
+				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.TextAlign(s.Center), s.Gap(env.spec.FontSize*exportZoom(env.zoom))).Children(show)
 			} else {
 				show()
 			}
@@ -126,12 +148,12 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			level := int(n.Data[1] - '0')
 			md.WriteString(strings.Repeat("#", level))
 			md.WriteByte(' ')
-			md.WriteString(strings.TrimSpace(htmlInlineFlat(n)))
+			md.WriteString(strings.TrimSpace(htmlInlineFlat(n, breaks)))
 			md.WriteString("\n\n")
 			flush()
 		case "table":
 			flush()
-			src, spans, rowspans := htmlTable(n)
+			src, spans, rowspans := htmlTable(n, breaks)
 			src = strings.TrimSpace(src)
 			if src == "" {
 				return
@@ -146,7 +168,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			}
 		case "ul", "ol":
 			flush()
-			md.WriteString(htmlList(n, n.Data == "ol"))
+			md.WriteString(htmlList(n, n.Data == "ol", breaks))
 			md.WriteString("\n")
 			flush()
 		case "figure":
@@ -157,9 +179,9 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 				}
 				switch strings.ToLower(c.Data) {
 				case "img":
-					r.showHTMLImage(attrOf(c, "src"), attrOf(c, "alt"), attrOf(c, "width"), false, "")
+					r.showHTMLImageWith(attrOf(c, "src"), attrOf(c, "alt"), attrOf(c, "width"), false, "", env)
 				case "figcaption":
-					text := strings.TrimSpace(htmlInline(c))
+					text := strings.TrimSpace(htmlInline(c, breaks))
 					if text == "" {
 						continue
 					}
@@ -172,7 +194,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 			}
 		case "dl":
 			flush()
-			md.WriteString(htmlDefinitionList(n))
+			md.WriteString(htmlDefinitionList(n, breaks))
 			md.WriteString("\n")
 			flush()
 		default:
@@ -180,7 +202,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 				flushImages(pics)
 				return
 			}
-			md.WriteString(htmlInline(n))
+			md.WriteString(htmlInline(n, breaks))
 		}
 	}
 	var pending []htmlPic
@@ -194,7 +216,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "img") {
 			flushPending()
 			flush()
-			r.showHTMLImage(attrOf(n, "src"), attrOf(n, "alt"), attrOf(n, "width"), false, "")
+			r.showHTMLImageWith(attrOf(n, "src"), attrOf(n, "alt"), attrOf(n, "width"), false, "", env)
 			continue
 		}
 		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "a") && onlyImages(n) {
@@ -230,7 +252,7 @@ func (r *Reader) zoomOr1() float32 {
 	return z
 }
 
-func (r *Reader) showHTMLImage(src, alt, width string, inline bool, href string) {
+func (r *Reader) showHTMLImageWith(src, alt, width string, inline bool, href string, env htmlEnv) {
 	if src == "" {
 		if alt != "" {
 			ui.Text(alt)
@@ -240,8 +262,16 @@ func (r *Reader) showHTMLImage(src, alt, width string, inline bool, href string)
 	c := ui.Current()
 	shown := ui.NewSignal[ui.ImageSource](nil)
 	failed := ui.NewSignal(false)
-	dir := r.imageDir()
+	dir := env.dir
+	if env.pending != nil {
+		env.pending.Add(1)
+	}
 	go func() {
+		defer func() {
+			if env.pending != nil {
+				env.pending.Add(-1)
+			}
+		}()
 		got, err := r.images.Load(src, dir)
 		c.Post(func() {
 			if err != nil || got == nil {
@@ -258,6 +288,8 @@ func (r *Reader) showHTMLImage(src, alt, width string, inline bool, href string)
 	}
 	if href != "" {
 		col.Style(s.Cursor(s.CursorPointer)).OnClick(func() { r.openHTMLHref(href) }).OnPointer(r.htmlPointer(href))
+	} else {
+		col.Style(s.Cursor(s.CursorPointer)).OnClick(func() { r.openViewerImage(src, alt) })
 	}
 	col.Children(func() {
 		ui.Show(func() bool { return shown.Get() != nil }, func() {
@@ -303,22 +335,22 @@ func htmlImageSize(src ui.ImageSource) (w, h float32) {
 	return 0, 0
 }
 
-func htmlInline(n *html.Node) string {
-	return htmlInlineMode(n, false)
+func htmlInline(n *html.Node, breaks bool) string {
+	return htmlInlineMode(n, false, breaks)
 }
 
-func htmlInlineFlat(n *html.Node) string {
-	return htmlInlineMode(n, true)
+func htmlInlineFlat(n *html.Node, breaks bool) string {
+	return htmlInlineMode(n, true, breaks)
 }
 
-func htmlInlineMode(n *html.Node, flat bool) string {
+func htmlInlineMode(n *html.Node, flat, breaks bool) string {
 	if n.Type == html.TextNode {
-		return escapeMD(collapseHTMLSpace(n.Data))
+		return escapeMD(htmlSpace(n.Data, breaks))
 	}
 	if n.Type != html.ElementNode {
 		var b strings.Builder
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			b.WriteString(htmlInlineMode(c, flat))
+			b.WriteString(htmlInlineMode(c, flat, breaks))
 		}
 		return b.String()
 	}
@@ -333,7 +365,7 @@ func htmlInlineMode(n *html.Node, flat bool) string {
 	}
 	inner := ""
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		inner += htmlInlineMode(c, flat)
+		inner += htmlInlineMode(c, flat, breaks)
 	}
 	switch strings.ToLower(n.Data) {
 	case "b", "strong":
@@ -366,24 +398,24 @@ func htmlInlineMode(n *html.Node, flat bool) string {
 	}
 }
 
-func htmlMarkdown(n *html.Node) string {
+func htmlMarkdown(n *html.Node, breaks bool) string {
 	if n.Type == html.TextNode {
-		return escapeMD(collapseHTMLSpace(n.Data))
+		return escapeMD(htmlSpace(n.Data, breaks))
 	}
 	var b strings.Builder
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode {
 			switch strings.ToLower(c.Data) {
 			case "p", "div":
-				b.WriteString(strings.TrimSpace(htmlInline(c)))
+				b.WriteString(strings.TrimSpace(htmlInline(c, breaks)))
 				b.WriteString("\n\n")
 				continue
 			case "ul", "ol":
-				b.WriteString(htmlList(c, strings.EqualFold(c.Data, "ol")))
+				b.WriteString(htmlList(c, strings.EqualFold(c.Data, "ol"), breaks))
 				b.WriteByte('\n')
 				continue
 			case "table":
-				src, _, _ := htmlTable(c)
+				src, _, _ := htmlTable(c, breaks)
 				src = strings.TrimSpace(src)
 				if src != "" {
 					b.WriteString(src)
@@ -394,11 +426,11 @@ func htmlMarkdown(n *html.Node) string {
 				level := int(c.Data[1] - '0')
 				b.WriteString(strings.Repeat("#", level))
 				b.WriteByte(' ')
-				b.WriteString(strings.TrimSpace(htmlInlineFlat(c)))
+				b.WriteString(strings.TrimSpace(htmlInlineFlat(c, breaks)))
 				b.WriteString("\n\n")
 				continue
 			case "blockquote":
-				inner := strings.TrimSpace(htmlMarkdown(c))
+				inner := strings.TrimSpace(htmlMarkdown(c, breaks))
 				if inner != "" {
 					for _, line := range strings.Split(inner, "\n") {
 						b.WriteString("> ")
@@ -415,7 +447,7 @@ func htmlMarkdown(n *html.Node) string {
 				continue
 			}
 		}
-		b.WriteString(htmlInline(c))
+		b.WriteString(htmlInline(c, breaks))
 	}
 	return b.String()
 }
@@ -431,7 +463,22 @@ func htmlText(n *html.Node) string {
 	return b.String()
 }
 
-func htmlTable(n *html.Node) (string, [][]int, [][]int) {
+func htmlBlockPlain(raw string) string {
+	nodes, err := html.ParseFragment(strings.NewReader(raw), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
+	if err != nil || len(nodes) == 0 {
+		return strings.TrimSpace(raw)
+	}
+	var parts []string
+	for _, n := range nodes {
+		text := strings.TrimSpace(collapseHTMLSpace(htmlText(n)))
+		if text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+func htmlTable(n *html.Node, breaks bool) (string, [][]int, [][]int) {
 	type htmlCell struct {
 		text             string
 		colspan, rowspan int
@@ -451,7 +498,7 @@ func htmlTable(n *html.Node) (string, [][]int, [][]int) {
 						rowspan = n
 					}
 					cells = append(cells, htmlCell{
-						text:    strings.TrimSpace(strings.ReplaceAll(htmlInlineFlat(c), "|", "\\|")),
+						text:    strings.TrimSpace(strings.ReplaceAll(htmlInlineFlat(c, breaks), "|", "\\|")),
 						colspan: colspan,
 						rowspan: rowspan,
 					})
@@ -539,11 +586,11 @@ func htmlTable(n *html.Node) (string, [][]int, [][]int) {
 	return b.String(), spans, rowspans
 }
 
-func htmlList(n *html.Node, ordered bool) string {
-	return htmlListAt(n, ordered, 0)
+func htmlList(n *html.Node, ordered, breaks bool) string {
+	return htmlListAt(n, ordered, 0, breaks)
 }
 
-func htmlListAt(n *html.Node, ordered bool, depth int) string {
+func htmlListAt(n *html.Node, ordered bool, depth int, breaks bool) string {
 	var b strings.Builder
 	i := 1
 	step := 1
@@ -587,14 +634,14 @@ func htmlListAt(n *html.Node, ordered bool, depth int) string {
 		} else {
 			b.WriteString("- ")
 		}
-		b.WriteString(htmlListItem(c, depth))
+		b.WriteString(htmlListItem(c, depth, breaks))
 		b.WriteByte('\n')
 		i += step
 	}
 	return b.String()
 }
 
-func htmlListItem(li *html.Node, depth int) string {
+func htmlListItem(li *html.Node, depth int, breaks bool) string {
 	type bit struct {
 		nested bool
 		block  bool
@@ -612,12 +659,12 @@ func htmlListItem(li *html.Node, depth int) string {
 	for c := li.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode && (strings.EqualFold(c.Data, "ul") || strings.EqualFold(c.Data, "ol")) {
 			flush()
-			bits = append(bits, bit{nested: true, text: strings.TrimRight(htmlListAt(c, strings.EqualFold(c.Data, "ol"), depth+1), "\n")})
+			bits = append(bits, bit{nested: true, text: strings.TrimRight(htmlListAt(c, strings.EqualFold(c.Data, "ol"), depth+1, breaks), "\n")})
 			continue
 		}
 		if c.Type == html.ElementNode && strings.EqualFold(c.Data, "table") {
 			flush()
-			src, _, _ := htmlTable(c)
+			src, _, _ := htmlTable(c, breaks)
 			src = strings.TrimSpace(src)
 			if src == "" {
 				continue
@@ -632,13 +679,13 @@ func htmlListItem(li *html.Node, depth int) string {
 		}
 		if c.Type == html.ElementNode && (strings.EqualFold(c.Data, "p") || strings.EqualFold(c.Data, "div")) {
 			flush()
-			text := strings.TrimSpace(htmlInline(c))
+			text := strings.TrimSpace(htmlInline(c, breaks))
 			if text != "" {
 				bits = append(bits, bit{text: text})
 			}
 			continue
 		}
-		inline.WriteString(htmlInline(c))
+		inline.WriteString(htmlInline(c, breaks))
 	}
 	flush()
 	if len(bits) == 0 {
@@ -665,7 +712,7 @@ func htmlListItem(li *html.Node, depth int) string {
 	return b.String()
 }
 
-func htmlDefinitionList(n *html.Node) string {
+func htmlDefinitionList(n *html.Node, breaks bool) string {
 	var b strings.Builder
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type != html.ElementNode {
@@ -685,12 +732,12 @@ func htmlDefinitionList(n *html.Node) string {
 			for child := c.FirstChild; child != nil; child = child.NextSibling {
 				if child.Type == html.ElementNode && (strings.EqualFold(child.Data, "ul") || strings.EqualFold(child.Data, "ol")) {
 					flush()
-					parts = append(parts, strings.TrimRight(htmlList(child, strings.EqualFold(child.Data, "ol")), "\n"))
+					parts = append(parts, strings.TrimRight(htmlList(child, strings.EqualFold(child.Data, "ol"), breaks), "\n"))
 					continue
 				}
 				if child.Type == html.ElementNode && strings.EqualFold(child.Data, "table") {
 					flush()
-					src, _, _ := htmlTable(child)
+					src, _, _ := htmlTable(child, breaks)
 					src = strings.TrimSpace(src)
 					if src != "" {
 						parts = append(parts, src)
@@ -699,13 +746,13 @@ func htmlDefinitionList(n *html.Node) string {
 				}
 				if child.Type == html.ElementNode && (strings.EqualFold(child.Data, "p") || strings.EqualFold(child.Data, "div")) {
 					flush()
-					text := strings.TrimSpace(htmlInline(child))
+					text := strings.TrimSpace(htmlInline(child, breaks))
 					if text != "" {
 						parts = append(parts, text)
 					}
 					continue
 				}
-				inline.WriteString(htmlInline(child))
+				inline.WriteString(htmlInline(child, breaks))
 			}
 			flush()
 			for _, text := range parts {
@@ -732,6 +779,21 @@ func attrOf(n *html.Node, name string) string {
 		}
 	}
 	return ""
+}
+
+func htmlSpace(s string, breaks bool) string {
+	if breaks {
+		return keepHTMLLineBreaks(s)
+	}
+	return collapseHTMLSpace(s)
+}
+
+func keepHTMLLineBreaks(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		lines[i] = collapseHTMLSpace(line)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func collapseHTMLSpace(s string) string {

@@ -1,6 +1,8 @@
 package reader
 
 import (
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -16,7 +18,7 @@ func (r *Reader) tabBar() {
 				if row.Current {
 					cur = "1"
 				}
-				return row.Name + ":" + cur + ":" + row.Path
+				return strconv.Itoa(row.Index) + ":" + row.Name + ":" + cur + ":" + row.Path
 			}, func(row tabRow) {
 				r.tabChip(row)
 			})

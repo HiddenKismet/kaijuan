@@ -242,6 +242,9 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 						st.followDestNewTab(href)
 					}
 				}).Label(ref.alt)
+			} else if st.o.OnImage != nil && ref.dest != "" && !ref.pending {
+				dest, alt := ref.dest, ref.alt
+				box.Style(style.Cursor(style.CursorPointer)).OnClick(func() { st.o.OnImage(dest, alt) }).Label(ref.alt)
 			}
 			box.Children(func() {
 				ui.Show(func() bool { return src != nil && src.Get() != nil }, func() {
