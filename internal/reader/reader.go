@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	tabs       *tabSet
 }
 
 type Options struct {
@@ -157,25 +158,7 @@ func New(o Options) *Reader {
 		expanded:  map[string]bool{},
 	}
 	r.found = r.newHighlight()
-	if o.Path != "" {
-		r.Open(o.Path, false)
-	} else if o.Persist {
-		opened := false
-		if st.Last != "" {
-			if _, err := os.Stat(st.Last); err == nil {
-				r.Open(st.Last, false)
-				opened = true
-			}
-		}
-		if !opened {
-			r.showWelcome()
-			if st.LastFolder != "" && isDir(st.LastFolder) {
-				r.OpenFolder(st.LastFolder)
-			}
-		}
-	} else {
-		r.showWelcome()
-	}
+	r.startSession(o, st)
 	return r
 }
 
@@ -200,6 +183,7 @@ func (r *Reader) Attach(win *mygo.Window, post func(func())) {
 	if post != nil {
 		r.post = post
 	}
+	r.flushSecondInstance()
 	_ = win.SetIcon(brand.IconPNG)
 	r.applyChrome()
 }
@@ -262,6 +246,9 @@ func (r *Reader) setSource(src string) {
 }
 
 func (r *Reader) Open(path string, keepScroll bool) {
+	if r.tabsTakeOpen(path, keepScroll) {
+		return
+	}
 	path = filepath.Clean(path)
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
@@ -333,6 +320,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		r.scroll.ScrollTo(0, 0)
 	}
 	r.retitle()
+	r.tabsDidOpen()
 }
 
 func (r *Reader) restoreScroll(y float32) {
@@ -593,6 +581,9 @@ func (r *Reader) stepHistory(move, undo func() string) {
 }
 
 func (r *Reader) Follow(href string) bool {
+	if r.tabsFollow(href) {
+		return true
+	}
 	link := doc.Resolve(r.path.Peek(), href)
 	switch link.Kind {
 	case doc.KindAnchor, doc.KindExternal:
@@ -650,6 +641,7 @@ func (r *Reader) save() {
 		LastFolder: r.rootDir,
 		Recent:     r.recent.Peek(),
 	})
+	r.saveTabs()
 }
 
 func (r *Reader) retitle() {
@@ -690,6 +682,8 @@ func (r *Reader) makeOptions() *mdview.Options {
 		OnLink: func(url string) bool {
 			return r.Follow(url)
 		},
+		OnLinkNewTab: r.followNewTab,
+		LinkMenu:     r.linkMenu,
 		LoadImage: func(raw string) (ui.ImageSource, error) {
 			return r.images.Load(raw, r.imageDir())
 		},

@@ -237,7 +237,11 @@ func (st *viewState) images(c *ui.Context, r *blockRow) {
 			box := ui.Box()
 			if ref.href != "" {
 				href := ref.href
-				box.Style(style.Cursor(style.CursorPointer)).OnClick(func() { st.followDest(href) }).Label(ref.alt)
+				box.Style(style.Cursor(style.CursorPointer)).OnClick(func() { st.followDest(href) }).OnPointer(func(ev ui.PointerEvent) {
+					if ev.Kind == ui.PointerRelease && ev.Button == 2 {
+						st.followDestNewTab(href)
+					}
+				}).Label(ref.alt)
 			}
 			box.Children(func() {
 				ui.Show(func() bool { return src != nil && src.Get() != nil }, func() {

@@ -258,6 +258,7 @@ func (r *Reader) followOpenFile(next string) {
 		return
 	}
 	r.history.ReplacePath(old, next)
+	r.tabsRenamed(old, next)
 	r.path.Set(next)
 	r.dir = filepath.Dir(next)
 	if r.expanded == nil {

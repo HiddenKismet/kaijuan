@@ -76,6 +76,7 @@ func (r *Reader) View() {
 		}).
 		Children(func() {
 			r.titleBar()
+			r.tabBar()
 			ui.Show(r.finding, func() {
 				ui.Overlay(func() {
 					r.findPane()
@@ -222,6 +223,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	}
 	item("open")
 	item("open-folder")
+	r.fillTabMenu(m)
 	m.Item("关联 Markdown 文件").OnClick(r.AssociateMarkdown)
 	item("default-apps")
 	r.recentMenu(m)
@@ -537,7 +539,7 @@ func (r *Reader) recentMenu(m *ui.Menu) {
 	m.Submenu("最近打开", func(sub *ui.Menu) {
 		for _, p := range recent {
 			path := p
-			sub.Item(RecentLabel(path, recent)).OnClick(func() { r.Open(path, false) })
+			sub.Item(RecentLabel(path, recent)).OnClick(func() { r.openFileFromUI(path) })
 		}
 	})
 }
@@ -551,7 +553,9 @@ func (r *Reader) recentRow(path string) {
 			}
 			return s.Background(s.Transparent)
 		}), s.Hover(s.Background(s.Palette.SurfaceHover)), hoverMotion()).
-		OnClick(func() { r.Open(path, false) }).
+		OnClick(func() { r.openFileFromUI(path) }).
+		OnPointer(r.filePointer(path)).
+		ContextMenu(func(m *ui.Menu) { r.fileMenu(m, path, false) }).
 		Label(name).
 		Tooltip(path).
 		Children(func() {
@@ -576,8 +580,10 @@ func (r *Reader) fileRow(f FileEntry) {
 				r.toggleDir(f.Path)
 				return
 			}
-			r.Open(f.Path, false)
+			r.openFileFromUI(f.Path)
 		}).
+		OnPointer(r.filePointer(f.Path)).
+		ContextMenu(func(m *ui.Menu) { r.fileMenu(m, f.Path, f.Dir) }).
 		Label(f.Name).
 		Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Width(s.Fill)).Children(func() {

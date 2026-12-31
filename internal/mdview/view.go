@@ -63,6 +63,10 @@ type Options struct {
 	// opens http, https and mailto addresses in the browser, and ignores
 	// other links. Footnote references always scroll without calling OnLink.
 	OnLink func(url string) bool
+	// OnLinkNewTab, when set, takes a Ctrl/Cmd-click or a middle click
+	// on a link. Return true to handle it. A false return falls through
+	// to OnLink.
+	OnLinkNewTab func(url string) bool
 	// LinkMenu, when set, makes the context menu of a link, given its
 	// destination, as a chat's Copy Path and Reveal in Finder for a link
 	// to a file: m.EditItems adds the text's Copy and Select All to it.
@@ -1540,6 +1544,24 @@ func (st *viewState) follow(row *pieceRow) {
 }
 
 func (st *viewState) followDest(dest string) {
+	if dest != "" && ui.Current().Modifiers()&ui.Cmd != 0 && st.followDestNewTab(dest) {
+		return
+	}
+	st.followDestPlain(dest)
+}
+
+func (st *viewState) followDestNewTab(dest string) bool {
+	if dest == "" {
+		return false
+	}
+	if st.o.OnLinkNewTab != nil && st.o.OnLinkNewTab(dest) {
+		return true
+	}
+	st.followDestPlain(dest)
+	return true
+}
+
+func (st *viewState) followDestPlain(dest string) {
 	switch {
 	case dest == "":
 		return
@@ -1994,6 +2016,13 @@ func (st *viewState) piece(row *pieceRow) {
 // click on it does, its tooltip, and its context menu.
 func (st *viewState) linkOf(el ui.Element, row *pieceRow) {
 	el.OnClick(func() { st.follow(row) })
+	el.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerRelease && ev.Button == 2 {
+			if l := &row.link; l.note == "" {
+				st.followDestNewTab(l.dest)
+			}
+		}
+	})
 	if pv := st.o.Preview; pv != nil {
 		// A tip it leaves empty is the theme's, of its title or address.
 		fill := func(tip ui.Element) {

@@ -12,6 +12,50 @@ type History struct {
 	i     int
 }
 
+// Clone returns a copy with its own backing store, so a later Push on
+// either history cannot rewrite the other.
+func (h History) Clone() History {
+	return History{items: append([]histEntry(nil), h.items...), i: h.i}
+}
+
+// Snapshot returns the path, index and scroll of each history entry.
+func (h History) Snapshot() (paths []string, index int, scrolls []float32) {
+	paths = make([]string, len(h.items))
+	scrolls = make([]float32, len(h.items))
+	for i, it := range h.items {
+		paths[i] = it.path
+		scrolls[i] = it.y
+	}
+	return paths, h.i, scrolls
+}
+
+// Load replaces h with the entries Snapshot wrote. An empty path list
+// clears h. An index outside the list lands on the last entry.
+func (h *History) Load(paths []string, index int, scrolls []float32) {
+	h.items = h.items[:0]
+	h.i = 0
+	for i, p := range paths {
+		if p == "" {
+			continue
+		}
+		y := float32(0)
+		if i < len(scrolls) {
+			y = scrolls[i]
+		}
+		h.items = append(h.items, histEntry{path: p, y: y})
+	}
+	if len(h.items) == 0 {
+		return
+	}
+	if index < 0 {
+		index = 0
+	}
+	if index >= len(h.items) {
+		index = len(h.items) - 1
+	}
+	h.i = index
+}
+
 func (h *History) Current() string {
 	if h.i < 0 || h.i >= len(h.items) {
 		return ""

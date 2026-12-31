@@ -257,7 +257,7 @@ func (r *Reader) showHTMLImage(src, alt, width string, inline bool, href string)
 		col.Style(s.Width(s.Fill), s.Align(s.Center))
 	}
 	if href != "" {
-		col.Style(s.Cursor(s.CursorPointer)).OnClick(func() { r.openHTMLHref(href) })
+		col.Style(s.Cursor(s.CursorPointer)).OnClick(func() { r.openHTMLHref(href) }).OnPointer(r.htmlPointer(href))
 	}
 	col.Children(func() {
 		ui.Show(func() bool { return shown.Get() != nil }, func() {
@@ -861,6 +861,9 @@ func wrapMark(mark, inner string) string {
 }
 
 func (r *Reader) openHTMLHref(href string) {
+	if r.tabsHTML(href) {
+		return
+	}
 	if href == "" {
 		return
 	}

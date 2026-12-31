@@ -21,7 +21,6 @@ func main() {
 	if flag.NArg() > 0 {
 		path = flag.Arg(0)
 	}
-	r := reader.New(reader.Options{Path: path, Persist: true})
 	mygo.App.SetName(brand.Name)
 	mygo.App.SetLocale("zh-Hans")
 	if dir := reader.ConfigDir(); dir != "" {
@@ -31,6 +30,10 @@ func main() {
 		_ = os.MkdirAll(dir, 0o755)
 		mygo.App.SetPath(mygo.PathUserData, dir)
 	}
+	if !reader.HoldInstance() {
+		return
+	}
+	r := reader.New(reader.Options{Path: path, Persist: true})
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:           brand.Name,
@@ -43,6 +46,7 @@ func main() {
 			Content:         ui.View(r.View),
 		})
 		r.Attach(win, nil)
+		reader.ListenInstance(r)
 		win.SetMenu(appMenu(r))
 		r.SetMenuRefresh(func() { win.SetMenu(appMenu(r)) })
 	})
@@ -76,10 +80,10 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			item(cmds["zoom-out"]),
 			item(cmds["zoom-reset"]),
 		}},
-		{Label: "转到", Submenu: []*mygo.MenuItem{
+		{Label: "转到", Submenu: append([]*mygo.MenuItem{
 			item(cmds["back"]),
 			item(cmds["forward"]),
-		}},
+		}, reader.TabGoMenu(r)...)},
 		{Label: "帮助", Submenu: []*mygo.MenuItem{
 			item(cmds["help"]),
 		}},
@@ -110,5 +114,5 @@ func fileMenu(r *reader.Reader, open, openFolder *mygo.MenuItem) []*mygo.MenuIte
 		items = append(items, &mygo.MenuItem{Label: "最近打开", Submenu: sub})
 		items = append(items, &mygo.MenuItem{Label: "清除最近文件", Click: func(*mygo.MenuItem, *mygo.Window) { r.ClearRecent() }})
 	}
-	return append(items, mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleClose})
+	return append(reader.TabFileMenu(r, items), mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleClose})
 }
