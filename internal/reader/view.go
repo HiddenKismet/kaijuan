@@ -22,7 +22,9 @@ func (r *Reader) View() {
 	c := ui.Current()
 	r.post = c.Post
 	r.viewW.Set(c.Size().Get().Width)
+	r.navWidth(c.Size().Get().Width)
 	r.bindShortcuts()
+	r.watchAppearance()
 	r.armWatch()
 	ui.Watch(r.finding.Get, func(open, _ bool) {
 		if open {
@@ -58,6 +60,7 @@ func (r *Reader) View() {
 			}
 		}).
 		OnScroll(func(ev ui.ScrollEvent) bool {
+			if r.viewerTakesScroll(ev) { return true }
 			if ev.Mods&ui.Cmd == 0 && ev.Mods&ui.Ctrl == 0 {
 				return false
 			}
@@ -72,7 +75,7 @@ func (r *Reader) View() {
 		ContextMenu(func(m *ui.Menu) {
 			m.EditItems()
 			m.Separator()
-			r.fillMenu(m)
+			r.fillDocMenu(m, r.docSelection())
 		}).
 		Children(func() {
 			r.titleBar()
@@ -110,6 +113,7 @@ func (r *Reader) View() {
 				})
 			})
 			ui.Dialog(r.help, r.helpPane)
+			r.viewerLayer()
 			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 				ui.Show(r.showLeft, r.filesPane)
 				ui.Show(r.showLeft, func() {
@@ -126,6 +130,9 @@ func (r *Reader) View() {
 }
 
 func (r *Reader) showLeft() bool {
+	if r.sidebarsHidden() {
+		return false
+	}
 	if !r.left.Get() {
 		return false
 	}
@@ -133,6 +140,9 @@ func (r *Reader) showLeft() bool {
 }
 
 func (r *Reader) showRight() bool {
+	if r.sidebarsHidden() {
+		return false
+	}
 	if !r.right.Get() {
 		return false
 	}
@@ -140,10 +150,16 @@ func (r *Reader) showRight() bool {
 }
 
 func (r *Reader) leftOverlay() bool {
+	if r.sidebarsHidden() {
+		return false
+	}
 	return r.leftOver.Get() && ui.Current().Size().Get().Width < 720
 }
 
 func (r *Reader) rightOverlay() bool {
+	if r.sidebarsHidden() {
+		return false
+	}
 	return r.rightOver.Get() && ui.Current().Size().Get().Width < 960
 }
 
@@ -223,6 +239,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	}
 	item("open")
 	item("open-folder")
+	r.fillExportMenu(m)
 	m.Item("关联 Markdown 文件").OnClick(r.AssociateMarkdown)
 	item("default-apps")
 	r.recentMenu(m)
@@ -236,6 +253,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	item("left")
 	item("right")
 	item("theme")
+	r.fillAppearanceMenu(m)
 	item("zoom-in")
 	item("zoom-out")
 	item("zoom-reset")
@@ -246,6 +264,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	m.Item(fwd.Label).Trailing(fwd.Shortcut).Disabled(!r.history.CanForward()).OnClick(fwd.Run)
 	m.Separator()
 	item("help")
+	r.fillFilesMenu(m)
 }
 
 func (r *Reader) helpPane(panel ui.Element) {
@@ -436,10 +455,7 @@ func (r *Reader) outlineRow(h mdview.Heading) {
 			return s.Background(s.Transparent)
 		}), s.Hover(s.Background(s.Palette.SurfaceHover)), hoverMotion()).
 		OnClick(func() {
-			if r.md != nil {
-				r.md.ScrollToAnchor(h.Anchor)
-			}
-			r.rightOver.Set(false)
+			r.jumpOutline(h.Anchor)
 		}).
 		Label(h.Text).
 		Children(func() {
@@ -496,6 +512,7 @@ func (r *Reader) fileTreePane() {
 				}
 				return "文件"
 			}).Style(s.FontSize(theme.SizePanel), s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true), s.LineHeight(1.35))
+			r.filesSortButton()
 		})
 		ui.ScrollView().Style(s.Grow(1), s.Padding(4, 8), s.Gap(1)).Children(func() {
 			ui.Show(func() bool { return len(r.files.Get()) == 0 }, func() {
@@ -585,6 +602,7 @@ func (r *Reader) fileRow(f FileEntry) {
 			r.Open(f.Path, false)
 		}).
 		Label(f.Name).
+		ContextMenu(func(m *ui.Menu) { r.fillFileRowMenu(m, f) }).
 		Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Width(s.Fill)).Children(func() {
 				if f.Dir {
@@ -648,7 +666,8 @@ func (r *Reader) documentPane() {
 		})).
 		TrackScroll(r.scroll).
 		Focusable().
-		AutoFocus(ui.FocusOptions{PreventScroll: true})
+		AutoFocus(ui.FocusOptions{PreventScroll: true}).
+		ContextMenu(func(m *ui.Menu) { m.EditItems(); m.Separator(); r.fillDocMenu(m, r.docSelection()) })
 	r.docView = sv
 	sv.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Dynamic(func() s.Attr {
@@ -676,6 +695,7 @@ func (r *Reader) documentPane() {
 						_ = r.zoom.Get()
 						_ = r.line.Get()
 						_ = r.gen.Get()
+						_ = r.appearanceTick()
 						r.headBox = map[int]ui.Element{}
 						lineChanged := r.opts != nil && r.opts.Theme != nil && r.opts.Theme.LineHeight != r.line.Peek()
 						if lineChanged || r.findGen != r.gen.Peek() {
@@ -704,6 +724,7 @@ func (r *Reader) documentPane() {
 				ui.Effect(func() {
 					_ = r.scroll.Y()
 					r.trackSection()
+					r.navLayout()
 				})
 				ui.Watch(r.query.Get, func(string, string) {
 					r.match.Set(0)
@@ -752,7 +773,10 @@ func (r *Reader) statusBar() {
 }
 
 func (r *Reader) showMath(tex string, size float32) {
-	spec := r.spec()
+	r.showMathWith(tex, size, r.spec())
+}
+
+func (r *Reader) showMathWith(tex string, size float32, spec theme.Spec) {
 	f := r.math.Render(tex, size, mathtex.Display, spec.Text)
 	if f.Err != "" || f.Box == nil {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), s.Padding(8), s.Background(spec.CodeBg), s.Radius(10), s.BorderWidth(1), s.BorderColor(spec.CodeBorder)).Children(func() {
@@ -794,7 +818,10 @@ func (r *Reader) showMath(tex string, size float32) {
 }
 
 func (r *Reader) inlineMath(tex string, size float32) (mdview.InlineObject, bool) {
-	spec := theme.Of(theme.Parse(r.theme.Peek()))
+	return r.inlineMathWith(tex, size, theme.Of(theme.Parse(r.theme.Peek())))
+}
+
+func (r *Reader) inlineMathWith(tex string, size float32, spec theme.Spec) (mdview.InlineObject, bool) {
 	size = mathtex.InlineSize(tex, size)
 	f := r.math.Render(tex, size, mathtex.Inline, spec.Text)
 	if f.Err != "" || f.Box == nil {
@@ -813,8 +840,15 @@ func (r *Reader) inlineMath(tex string, size float32) (mdview.InlineObject, bool
 }
 
 func (r *Reader) showDiagram(src string) {
-	spec := r.spec()
+	r.showDiagramWith(src, r.spec(), r.zoom.Peek())
+}
+
+func (r *Reader) showDiagramWith(src string, spec theme.Spec, zoom float32) {
+	if zoom <= 0 {
+		zoom = 1
+	}
 	col := ui.Column().Style(s.Width(s.Fill), s.Align(s.Center))
+	r.armDiagramTap(col, src)
 	size := col.Size()
 	col.Children(func() {
 		ui.Dynamic(func() {
@@ -826,7 +860,7 @@ func (r *Reader) showDiagram(src string) {
 			if avail < 8 {
 				avail = 8
 			}
-			got := r.diagram.Render(src, string(spec.Name), spec.Diagram, float64(avail), float64(spec.FontSize*r.zoom.Peek()))
+			got := r.diagram.Render(src, string(spec.Name), spec.Diagram, float64(avail), float64(spec.FontSize*zoom))
 			if got.Err != "" || got.Parsed == nil {
 				ui.Column().Style(s.Gap(4), s.Padding(8), s.Background(spec.CodeBg), s.Radius(10)).Children(func() {
 					ui.Text(src).Style(s.Font(spec.CodeFont), s.FontSize(theme.SizeUI), s.FontFeatures("liga=0,calt=0"))

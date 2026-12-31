@@ -424,10 +424,7 @@ func waitSearch(t *testing.T, tt *ui.Tester, r *Reader) {
 
 func writeShot(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
-	dir := "/opt/cursor/artifacts"
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	dir := t.TempDir()
 	f, err := os.Create(filepath.Join(dir, name))
 	if err != nil {
 		t.Fatal(err)

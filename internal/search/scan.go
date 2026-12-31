@@ -119,7 +119,11 @@ func previewLine(line string, at int) string {
 	}
 	start := 0
 	if at > 24 {
-		prefix := line[:min(at, len(line))]
+		cut := min(at, len(line))
+		for cut > 0 && cut < len(line) && !utf8.RuneStart(line[cut]) {
+			cut--
+		}
+		prefix := line[:cut]
 		start = utf8.RuneCountInString(prefix) - 24
 		if start < 0 {
 			start = 0

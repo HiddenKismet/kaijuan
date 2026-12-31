@@ -20,7 +20,7 @@ type commandMeta struct {
 }
 
 func commandTable() []commandMeta {
-	return []commandMeta{
+	return append([]commandMeta{
 		{ID: "open", Label: "打开文件", Shortcut: "Ctrl+O", Mods: ui.Cmd, Key: ui.KeyO},
 		{ID: "open-folder", Label: "打开文件夹", Shortcut: "Ctrl+Shift+O", Mods: ui.Cmd | ui.Shift, Key: ui.KeyO},
 		{ID: "default-apps", Label: "默认应用设置", Shortcut: "", Mods: 0, Key: 0},
@@ -35,7 +35,7 @@ func commandTable() []commandMeta {
 		{ID: "back", Label: "后退", Shortcut: "Alt+Left", Mods: ui.Alt, Key: ui.KeyLeft},
 		{ID: "forward", Label: "前进", Shortcut: "Alt+Right", Mods: ui.Alt, Key: ui.KeyRight},
 		{ID: "help", Label: "快捷键", Shortcut: "F1", Mods: 0, Key: ui.KeyF1},
-	}
+	}, appearanceCommands()...)
 }
 
 func (r *Reader) ExportedCommands() []Command { return r.commands() }
@@ -57,11 +57,14 @@ func (r *Reader) commands() []Command {
 		"forward":      r.Forward,
 		"help":         r.ToggleHelp,
 	}
+	r.addAppearanceRuns(run)
 	var out []Command
 	for _, m := range commandTable() {
 		out = append(out, Command{ID: m.ID, Label: m.Label, Shortcut: m.Shortcut, Mods: m.Mods, Key: m.Key, Run: run[m.ID]})
 	}
-	return append(out, r.searchCommands()...)
+	out = append(out, r.searchCommands()...)
+	out = append(out, r.exportCommands()...)
+	return append(out, r.filesCommands()...)
 }
 
 func (r *Reader) bindShortcuts() {
@@ -73,6 +76,7 @@ func (r *Reader) bindShortcuts() {
 		ui.Shortcut(c.Mods, c.Key, c.Run)
 	}
 	ui.Shortcut(0, ui.KeyEscape, func() {
+		if r.closeViewer() { return }
 		if r.help.Peek() {
 			r.help.Set(false)
 			return
