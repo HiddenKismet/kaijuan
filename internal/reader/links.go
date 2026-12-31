@@ -181,6 +181,11 @@ func wikiHref(root, from string, index []string, target, heading string) string 
 	href := ""
 	if target == "" {
 		href = ""
+	} else if networkWikiTarget(target) {
+		href = target
+		if !isMarkdown(target) {
+			href = target + ".md"
+		}
 	} else if found := findWikiFile(root, from, index, target); found != "" {
 		href = relHref(from, found)
 	} else if strings.ContainsAny(target, `/\`) {
@@ -217,7 +222,29 @@ func wikiHref(root, from string, index []string, target, heading string) string 
 	return href
 }
 
+func networkWikiTarget(target string) bool {
+	target = strings.TrimSpace(target)
+	for _, cand := range []string{target, unescapeWikiTarget(target)} {
+		s := strings.ReplaceAll(cand, "/", `\`)
+		if strings.HasPrefix(s, `\\`) {
+			return true
+		}
+	}
+	return false
+}
+
+func unescapeWikiTarget(target string) string {
+	d, err := url.PathUnescape(target)
+	if err != nil {
+		return target
+	}
+	return d
+}
+
 func unresolvedWikiPath(root, from, target string) string {
+	if networkWikiTarget(target) {
+		return ""
+	}
 	name := filepath.ToSlash(strings.TrimSpace(target))
 	if name == "" || name == "." {
 		return ""
@@ -246,7 +273,7 @@ func unresolvedWikiPath(root, from, target string) string {
 
 func findWikiFile(root, from string, index []string, target string) string {
 	target = strings.TrimSpace(target)
-	if target == "" {
+	if target == "" || networkWikiTarget(target) {
 		return ""
 	}
 	if root == "" && from != "" {
