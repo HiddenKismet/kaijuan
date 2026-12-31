@@ -43,6 +43,7 @@ func (r *Reader) fillFileRowMenu(m *ui.Menu, f FileEntry) {
 func (r *Reader) fillLinkMenu(m *ui.Menu, href string) {
 	c := ui.Current()
 	m.EditItems()
+	m.Item("在新标签页打开").OnClick(func() { r.followNewTab(href) })
 	m.Item("复制链接地址").OnClick(func() { c.WriteClipboard(href) })
 	link := doc.Resolve(r.path.Peek(), href)
 	if link.Kind == doc.KindLocalDoc && link.Path != "" {

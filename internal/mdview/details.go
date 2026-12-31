@@ -353,6 +353,8 @@ func (st *viewState) details(c *ui.Context, r *blockRow) {
 				Theme:              &st.th,
 				Extensions:         st.o.Extensions,
 				OnLink:             st.o.OnLink,
+				OnLinkNewTab:       st.o.OnLinkNewTab,
+				LinkMenu:           st.o.LinkMenu,
 				OnAnchor:           anchor,
 				OnNote:             note,
 				hideNotes:          true,

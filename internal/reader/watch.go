@@ -261,6 +261,7 @@ func (r *Reader) followOpenFile(next string) {
 		return
 	}
 	r.history.ReplacePath(old, next)
+	r.tabsRenamed(old, next)
 	r.renameMarks(old, next)
 	r.navRename(old, next)
 	r.path.Set(next)

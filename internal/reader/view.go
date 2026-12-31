@@ -79,6 +79,7 @@ func (r *Reader) View() {
 		}).
 		Children(func() {
 			r.titleBar()
+			r.tabBar()
 			ui.Show(r.finding, func() {
 				ui.Overlay(func() {
 					r.findPane()
@@ -89,25 +90,25 @@ func (r *Reader) View() {
 				ui.Overlay(func() {
 					ui.Text(func() string {
 						return fmt.Sprintf("%d\u00a0%%", int(r.zoom.Get()*100+0.5))
-					}).Style(s.Position(s.Absolute), s.Top(44), s.Right(18), s.Padding(4, 8), s.Radius(8),
+					}).Style(s.Position(s.Absolute), s.Dynamic(func() s.Attr { return s.Top(r.chromeBottom() + 8) }), s.Right(18), s.Padding(4, 8), s.Radius(8),
 						s.Background(s.Palette.Surface), s.FontSize(theme.SizeCaption), s.TextColor(s.Palette.TextMuted),
 						s.FontFeatures("tnum"), s.LineHeight(1.35))
 				})
 			})
 			ui.Show(r.leftOverlay, func() {
 				ui.Overlay(func() {
-					ui.Box().Style(s.Position(s.Absolute), s.Top(36), s.Left(0), s.Right(0), s.Bottom(0)).
+					ui.Box().Style(s.Position(s.Absolute), s.Dynamic(r.overlayTop), s.Left(0), s.Right(0), s.Bottom(0)).
 						OnClick(func() { r.leftOver.Set(false) })
-					ui.Row().Style(s.Position(s.Absolute), s.Top(36), s.Left(0), s.Bottom(0), s.Width(240)).Children(func() {
+					ui.Row().Style(s.Position(s.Absolute), s.Dynamic(r.overlayTop), s.Left(0), s.Bottom(0), s.Width(240)).Children(func() {
 						r.filesPane()
 					})
 				})
 			})
 			ui.Show(r.rightOverlay, func() {
 				ui.Overlay(func() {
-					ui.Box().Style(s.Position(s.Absolute), s.Top(36), s.Left(0), s.Right(0), s.Bottom(0)).
+					ui.Box().Style(s.Position(s.Absolute), s.Dynamic(r.overlayTop), s.Left(0), s.Right(0), s.Bottom(0)).
 						OnClick(func() { r.rightOver.Set(false) })
-					ui.Row().Style(s.Position(s.Absolute), s.Top(36), s.Right(0), s.Bottom(0), s.Width(260)).Children(func() {
+					ui.Row().Style(s.Position(s.Absolute), s.Dynamic(r.overlayTop), s.Right(0), s.Bottom(0), s.Width(260)).Children(func() {
 						r.sidePane()
 					})
 				})
@@ -239,6 +240,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	}
 	item("open")
 	item("open-folder")
+	r.fillTabMenu(m)
 	r.fillExportMenu(m)
 	m.Item("关联 Markdown 文件").OnClick(r.AssociateMarkdown)
 	item("default-apps")
@@ -559,7 +561,7 @@ func (r *Reader) recentMenu(m *ui.Menu) {
 	m.Submenu("最近打开", func(sub *ui.Menu) {
 		for _, p := range recent {
 			path := p
-			sub.Item(RecentLabel(path, recent)).OnClick(func() { r.Open(path, false) })
+			sub.Item(RecentLabel(path, recent)).OnClick(func() { r.openFileFromUI(path) })
 		}
 	})
 }
@@ -573,7 +575,9 @@ func (r *Reader) recentRow(path string) {
 			}
 			return s.Background(s.Transparent)
 		}), s.Hover(s.Background(s.Palette.SurfaceHover)), hoverMotion()).
-		OnClick(func() { r.Open(path, false) }).
+		OnClick(func() { r.openFileFromUI(path) }).
+		OnPointer(r.filePointer(path)).
+		ContextMenu(func(m *ui.Menu) { r.fileMenu(m, path, false) }).
 		Label(name).
 		Tooltip(path).
 		Children(func() {
@@ -598,10 +602,17 @@ func (r *Reader) fileRow(f FileEntry) {
 				r.toggleDir(f.Path)
 				return
 			}
-			r.Open(f.Path, false)
+			r.openFileFromUI(f.Path)
+		}).
+		OnPointer(r.filePointer(f.Path)).
+		ContextMenu(func(m *ui.Menu) {
+			r.fileMenu(m, f.Path, f.Dir)
+			if !f.Dir {
+				m.Separator()
+			}
+			r.fillFileRowMenu(m, f)
 		}).
 		Label(f.Name).
-		ContextMenu(func(m *ui.Menu) { r.fillFileRowMenu(m, f) }).
 		Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Width(s.Fill)).Children(func() {
 				if f.Dir {
