@@ -55,6 +55,7 @@ func (r *Reader) fillDocMenu(m *ui.Menu, selection string) {
 	sel := strings.TrimSpace(selection)
 	if sel != "" {
 		m.Item("查找所选内容").OnClick(func() { r.findSelected(sel) })
+		r.addExportMenu(m, sel)
 	}
 	m.Item("查找").Trailing("Ctrl+F").OnClick(r.OpenFind)
 	if p := r.path.Peek(); p != "" {

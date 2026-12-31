@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	export     *exportState
 	look       *appearance
 	spots      navState
 	filesUI    *filesUI
@@ -159,6 +160,7 @@ func New(o Options) *Reader {
 		headKids:  map[int]bool{},
 		viewW:     ui.NewSignal(float32(0)),
 		expanded:  map[string]bool{},
+		export:    newExport(),
 		viewer:    ui.NewSignal(viewerState{}),
 	}
 	r.loadAppearance(st.Theme)

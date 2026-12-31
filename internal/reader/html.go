@@ -3,6 +3,7 @@ package reader
 import (
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"unicode"
 
 	s "github.com/egoist/mygo/style"
@@ -12,10 +13,29 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"mdreader/internal/mdview"
+	"mdreader/internal/theme"
 )
 
+type htmlEnv struct {
+	spec    theme.Spec
+	zoom    float32
+	dir     string
+	breaks  bool
+	pending *atomic.Int32
+	options func() *mdview.Options
+}
+
 func (r *Reader) renderHTML(raw string) {
-	breaks := r.look != nil && r.look.breaks.Peek()
+	r.renderHTMLWith(raw, htmlEnv{
+		spec:    r.spec(),
+		zoom:    r.zoomOr1(),
+		dir:     r.imageDir(),
+		breaks:  r.look != nil && r.look.breaks.Peek(),
+		options: r.htmlOptions,
+	})
+}
+
+func (r *Reader) renderHTMLWith(raw string, env htmlEnv) {
 	raw = keepAngleAutolinks(raw)
 	nodes, err := html.ParseFragment(strings.NewReader(raw), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
 	if err != nil || len(nodes) == 0 {
@@ -27,8 +47,8 @@ func (r *Reader) renderHTML(raw string) {
 			center = true
 		}
 	}
-	gap := r.spec().FontSize * r.zoomOr1()
-	show := func() { r.emitHTML(nodes, center, breaks) }
+	gap := env.spec.FontSize * exportZoom(env.zoom)
+	show := func() { r.emitHTML(nodes, center, env) }
 	if center {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(gap), s.TextAlign(s.Center)).Children(show)
 		return
@@ -36,7 +56,8 @@ func (r *Reader) renderHTML(raw string) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(gap)).Children(show)
 }
 
-func (r *Reader) emitHTML(nodes []*html.Node, center, breaks bool) {
+func (r *Reader) emitHTML(nodes []*html.Node, center bool, env htmlEnv) {
+	breaks := env.breaks
 	var md strings.Builder
 	flush := func() {
 		src := strings.TrimSpace(md.String())
@@ -45,10 +66,10 @@ func (r *Reader) emitHTML(nodes []*html.Node, center, breaks bool) {
 			return
 		}
 		if onlyBreaks(src) {
-			ui.Box().Style(s.Height(r.spec().FontSize * r.zoomOr1() * 0.4))
+			ui.Box().Style(s.Height(env.spec.FontSize * exportZoom(env.zoom) * 0.4))
 			return
 		}
-		o := r.htmlOptions()
+		o := env.options()
 		el := mdview.View(src, o)
 		el.Style(s.Width(s.Fill))
 		if center {
@@ -62,7 +83,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center, breaks bool) {
 		flush()
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			for _, pic := range imgs {
-				r.showHTMLImage(attrOf(pic.n, "src"), attrOf(pic.n, "alt"), attrOf(pic.n, "width"), true, pic.href)
+				r.showHTMLImageWith(attrOf(pic.n, "src"), attrOf(pic.n, "alt"), attrOf(pic.n, "width"), true, pic.href, env)
 			}
 		})
 	}
@@ -89,7 +110,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center, breaks bool) {
 			return
 		case "img":
 			flush()
-			r.showHTMLImage(attrOf(n, "src"), attrOf(n, "alt"), attrOf(n, "width"), false, "")
+			r.showHTMLImageWith(attrOf(n, "src"), attrOf(n, "alt"), attrOf(n, "width"), false, "", env)
 		case "br":
 			md.WriteString("  \n")
 		case "hr":
@@ -116,9 +137,9 @@ func (r *Reader) emitHTML(nodes []*html.Node, center, breaks bool) {
 			flush()
 			inner := childNodes(n)
 			centered := center || strings.EqualFold(attrOf(n, "align"), "center")
-			show := func() { r.emitHTML(inner, centered, breaks) }
+			show := func() { r.emitHTML(inner, centered, env) }
 			if centered {
-				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.TextAlign(s.Center), s.Gap(r.spec().FontSize*r.zoomOr1())).Children(show)
+				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.TextAlign(s.Center), s.Gap(env.spec.FontSize*exportZoom(env.zoom))).Children(show)
 			} else {
 				show()
 			}
@@ -158,7 +179,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center, breaks bool) {
 				}
 				switch strings.ToLower(c.Data) {
 				case "img":
-					r.showHTMLImage(attrOf(c, "src"), attrOf(c, "alt"), attrOf(c, "width"), false, "")
+					r.showHTMLImageWith(attrOf(c, "src"), attrOf(c, "alt"), attrOf(c, "width"), false, "", env)
 				case "figcaption":
 					text := strings.TrimSpace(htmlInline(c, breaks))
 					if text == "" {
@@ -195,7 +216,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center, breaks bool) {
 		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "img") {
 			flushPending()
 			flush()
-			r.showHTMLImage(attrOf(n, "src"), attrOf(n, "alt"), attrOf(n, "width"), false, "")
+			r.showHTMLImageWith(attrOf(n, "src"), attrOf(n, "alt"), attrOf(n, "width"), false, "", env)
 			continue
 		}
 		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "a") && onlyImages(n) {
@@ -231,7 +252,7 @@ func (r *Reader) zoomOr1() float32 {
 	return z
 }
 
-func (r *Reader) showHTMLImage(src, alt, width string, inline bool, href string) {
+func (r *Reader) showHTMLImageWith(src, alt, width string, inline bool, href string, env htmlEnv) {
 	if src == "" {
 		if alt != "" {
 			ui.Text(alt)
@@ -241,8 +262,16 @@ func (r *Reader) showHTMLImage(src, alt, width string, inline bool, href string)
 	c := ui.Current()
 	shown := ui.NewSignal[ui.ImageSource](nil)
 	failed := ui.NewSignal(false)
-	dir := r.imageDir()
+	dir := env.dir
+	if env.pending != nil {
+		env.pending.Add(1)
+	}
 	go func() {
+		defer func() {
+			if env.pending != nil {
+				env.pending.Add(-1)
+			}
+		}()
 		got, err := r.images.Load(src, dir)
 		c.Post(func() {
 			if err != nil || got == nil {

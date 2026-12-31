@@ -238,6 +238,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	}
 	item("open")
 	item("open-folder")
+	r.fillExportMenu(m)
 	m.Item("关联 Markdown 文件").OnClick(r.AssociateMarkdown)
 	item("default-apps")
 	r.recentMenu(m)
@@ -766,7 +767,10 @@ func (r *Reader) statusBar() {
 }
 
 func (r *Reader) showMath(tex string, size float32) {
-	spec := r.spec()
+	r.showMathWith(tex, size, r.spec())
+}
+
+func (r *Reader) showMathWith(tex string, size float32, spec theme.Spec) {
 	f := r.math.Render(tex, size, mathtex.Display, spec.Text)
 	if f.Err != "" || f.Box == nil {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), s.Padding(8), s.Background(spec.CodeBg), s.Radius(10), s.BorderWidth(1), s.BorderColor(spec.CodeBorder)).Children(func() {
@@ -808,7 +812,10 @@ func (r *Reader) showMath(tex string, size float32) {
 }
 
 func (r *Reader) inlineMath(tex string, size float32) (mdview.InlineObject, bool) {
-	spec := theme.Of(theme.Parse(r.theme.Peek()))
+	return r.inlineMathWith(tex, size, theme.Of(theme.Parse(r.theme.Peek())))
+}
+
+func (r *Reader) inlineMathWith(tex string, size float32, spec theme.Spec) (mdview.InlineObject, bool) {
 	size = mathtex.InlineSize(tex, size)
 	f := r.math.Render(tex, size, mathtex.Inline, spec.Text)
 	if f.Err != "" || f.Box == nil {
@@ -827,7 +834,13 @@ func (r *Reader) inlineMath(tex string, size float32) (mdview.InlineObject, bool
 }
 
 func (r *Reader) showDiagram(src string) {
-	spec := r.spec()
+	r.showDiagramWith(src, r.spec(), r.zoom.Peek())
+}
+
+func (r *Reader) showDiagramWith(src string, spec theme.Spec, zoom float32) {
+	if zoom <= 0 {
+		zoom = 1
+	}
 	col := ui.Column().Style(s.Width(s.Fill), s.Align(s.Center))
 	r.armDiagramTap(col, src)
 	size := col.Size()
@@ -841,7 +854,7 @@ func (r *Reader) showDiagram(src string) {
 			if avail < 8 {
 				avail = 8
 			}
-			got := r.diagram.Render(src, string(spec.Name), spec.Diagram, float64(avail), float64(spec.FontSize*r.zoom.Peek()))
+			got := r.diagram.Render(src, string(spec.Name), spec.Diagram, float64(avail), float64(spec.FontSize*zoom))
 			if got.Err != "" || got.Parsed == nil {
 				ui.Column().Style(s.Gap(4), s.Padding(8), s.Background(spec.CodeBg), s.Radius(10)).Children(func() {
 					ui.Text(src).Style(s.Font(spec.CodeFont), s.FontSize(theme.SizeUI), s.FontFeatures("liga=0,calt=0"))
