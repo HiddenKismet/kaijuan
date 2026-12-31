@@ -136,14 +136,9 @@ func TestMissingPathWikiDoesNotOpenBasename(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.Frame()
 	joined := strings.Join(tt.Texts(), "\n")
-	if !strings.Contains(joined, "notes/foo") && !strings.Contains(joined, "[[notes/foo]]") {
-		t.Fatalf("path wikilink missing: %q", tt.Texts())
+	if !strings.Contains(joined, "[[notes/foo]]") {
+		t.Fatalf("missing path wikilink did not stay unresolved: %q", tt.Texts())
 	}
-	label := "notes/foo"
-	if strings.Contains(joined, "[[notes/foo]]") {
-		label = "[[notes/foo]]"
-	}
-	clickLink(t, tt, label)
 	if tt.HasText("opened-wrong-file") {
 		t.Fatalf("missing path wikilink opened basename file: %q", tt.Texts())
 	}
@@ -378,5 +373,38 @@ func TestWikiResolveGoesThroughDocResolve(t *testing.T) {
 	}
 	if found := findWikiFile(dir, a, []string{decoy}, `\\host\share\a`); found != "" {
 		t.Fatalf("UNC wiki resolved to local file %q", found)
+	}
+}
+
+func TestMissingPathWikiStaysUnresolved(t *testing.T) {
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	root := t.TempDir()
+	sub := filepath.Join(root, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := filepath.Join(sub, "a.md")
+	if err := os.WriteFile(a, []byte("see [[notes/foo]] and [[notes/foo|别名]]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "foo.md"), []byte("# Wrong\n\nopened-wrong-file\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	r.OpenFolder(root)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	joined := strings.Join(tt.Texts(), "\n")
+	if !strings.Contains(joined, "[[notes/foo]]") || !strings.Contains(joined, "[[notes/foo|别名]]") {
+		t.Fatalf("missing path wiki did not stay unresolved: %q", tt.Texts())
+	}
+	href, _, _ := r.wikiLink("notes/foo")
+	if href != "" {
+		t.Fatalf("missing path wiki href %q", href)
+	}
+	if filepath.Base(r.path.Peek()) != "a.md" {
+		t.Fatalf("path changed to %q", r.path.Peek())
 	}
 }
