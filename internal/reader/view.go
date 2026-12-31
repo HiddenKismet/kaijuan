@@ -424,6 +424,16 @@ func (r *Reader) visibleHeads() []mdview.Heading {
 	return out
 }
 
+func (r *Reader) syncOutline() {
+	if r.md == nil {
+		return
+	}
+	heads := r.md.Headings()
+	r.indexHeads(heads)
+	r.heads.Set(heads)
+	r.trackSection()
+}
+
 func (r *Reader) indexHeads(heads []mdview.Heading) {
 	r.headKids = map[int]bool{}
 	r.headMin = 6
@@ -706,20 +716,18 @@ func (r *Reader) documentPane() {
 						r.opts = r.makeOptions()
 						r.md = mdview.View(r.source, r.opts)
 						r.md.HighlightText(r.found)
+						r.outlineRev.Update(func(n int) int { return n + 1 })
 					})
 				})
 				ui.Effect(func() {
 					_ = r.gen.Get()
 					_ = r.source.Get()
 					_ = r.path.Get()
+					_ = r.outlineRev.Get()
 					if r.emptyWelcome() {
 						return
 					}
-					if r.md != nil {
-						heads := r.md.Headings()
-						r.indexHeads(heads)
-						r.heads.Set(heads)
-					}
+					r.syncOutline()
 				})
 				ui.Effect(func() {
 					_ = r.scroll.Y()

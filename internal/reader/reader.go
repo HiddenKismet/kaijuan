@@ -91,6 +91,7 @@ type Reader struct {
 	spots      navState
 	filesUI    *filesUI
 	viewer     *ui.Signal[viewerState]
+	outlineRev *ui.Signal[int]
 }
 
 type Options struct {
@@ -161,8 +162,9 @@ func New(o Options) *Reader {
 		headKids:  map[int]bool{},
 		viewW:     ui.NewSignal(float32(0)),
 		expanded:  map[string]bool{},
-		export:    newExport(),
-		viewer:    ui.NewSignal(viewerState{}),
+		export:     newExport(),
+		viewer:     ui.NewSignal(viewerState{}),
+		outlineRev: ui.NewSignal(0),
 	}
 	r.loadAppearance(st.Theme)
 	r.loadFilesPrefs()
@@ -757,6 +759,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 		},
 		OnLaidOut: func(i int, el ui.Element) {
 			r.headBox[i] = el
+			r.trackSection()
 		},
 		Code: map[string]func(*mdview.CodeBlockView){
 			"mermaid": func(b *mdview.CodeBlockView) {
