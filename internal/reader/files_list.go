@@ -267,7 +267,8 @@ func sidebarFilePaths(entries []FileEntry) []string {
 }
 
 func (r *Reader) neighborFile(delta int) string {
-	paths := sidebarFilePaths(r.files.Peek())
+	entries := r.files.Peek()
+	paths := sidebarFilePaths(entries)
 	if len(paths) == 0 {
 		return ""
 	}
@@ -279,17 +280,47 @@ func (r *Reader) neighborFile(delta int) string {
 			break
 		}
 	}
-	if idx < 0 {
+	if idx >= 0 {
+		next := idx + delta
+		if next < 0 || next >= len(paths) {
+			return ""
+		}
+		return paths[next]
+	}
+	if cur == "" {
 		if delta > 0 {
 			return paths[0]
 		}
 		return paths[len(paths)-1]
 	}
-	next := idx + delta
-	if next < 0 || next >= len(paths) {
+	folder := collapsedFolderIndex(entries, cur)
+	if folder < 0 {
 		return ""
 	}
-	return paths[next]
+	if delta > 0 {
+		for i := folder + 1; i < len(entries); i++ {
+			if !entries[i].Dir {
+				return entries[i].Path
+			}
+		}
+		return ""
+	}
+	for i := folder - 1; i >= 0; i-- {
+		if !entries[i].Dir {
+			return entries[i].Path
+		}
+	}
+	return ""
+}
+
+func collapsedFolderIndex(entries []FileEntry, cur string) int {
+	folder := -1
+	for i, e := range entries {
+		if e.Dir && insideRoot(e.Path, cur) {
+			folder = i
+		}
+	}
+	return folder
 }
 
 func (r *Reader) OpenPrevFile() {

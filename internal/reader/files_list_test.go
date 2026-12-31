@@ -111,6 +111,79 @@ func TestAltPageMovesInSidebarOrder(t *testing.T) {
 	}
 }
 
+func TestCollapsedFolderKeepsPrevNextDistinct(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	sub := filepath.Join(dir, "notes")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b := filepath.Join(sub, "b.md")
+	if err := os.WriteFile(a, []byte("# A collapse\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# B collapse\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	var native []*mygo.MenuItem
+	r.SetMenuRefresh(func() { native = FilesGotoItems(r) })
+	native = FilesGotoItems(r)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if err := tt.Click("notes"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("b.md"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !samePath(r.path.Peek(), b) {
+		t.Fatalf("open nested %q", r.path.Peek())
+	}
+	if err := tt.Click("notes"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if names := namesOf(r.files.Peek()); len(names) != 1 || names[0] != "a.md" {
+		t.Fatalf("collapsed visible files %v", names)
+	}
+	if !samePath(r.path.Peek(), b) {
+		t.Fatalf("collapse changed open file to %q", r.path.Peek())
+	}
+	prev, next := r.neighborFile(-1), r.neighborFile(1)
+	if samePath(prev, a) && samePath(next, a) {
+		t.Fatalf("collapsed open file made both neighbors a.md prev=%q next=%q", prev, next)
+	}
+	if prev != "" && next != "" && samePath(prev, next) {
+		t.Fatalf("prev and next both landed on %q", prev)
+	}
+	if prev != "" {
+		t.Fatalf("previous landed on %q", prev)
+	}
+	if !samePath(next, a) {
+		t.Fatalf("next %q, want a.md after the collapsed folder", next)
+	}
+	if nativeGotoEnabled(native, "上一篇") {
+		t.Fatal("native previous stayed enabled after the open file was collapsed away")
+	}
+	if !nativeGotoEnabled(native, "下一篇") {
+		t.Fatal("native next stayed disabled after collapse")
+	}
+	tt.Key(ui.Alt, ui.KeyPageUp)
+	tt.Frame()
+	if samePath(r.path.Peek(), a) {
+		t.Fatalf("Alt+PageUp jumped from the collapsed file to %q", r.path.Peek())
+	}
+	if !samePath(r.path.Peek(), b) {
+		t.Fatalf("Alt+PageUp left the collapsed file for %q", r.path.Peek())
+	}
+}
+
 func TestSortMenuChangesSidebarOrder(t *testing.T) {
 	dir := t.TempDir()
 	old := filepath.Join(dir, "alpha.md")
