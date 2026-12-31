@@ -379,6 +379,7 @@ func (r *Reader) infoPane() {
 			r.stat("字符", func() string { return fmt.Sprintf("%d", doc.CharCount(r.source.Get())) })
 			r.stat("标题", func() string { return fmt.Sprintf("%d", len(r.heads.Get())) })
 		})
+		r.backlinksPane()
 	})
 }
 
@@ -695,6 +696,7 @@ func (r *Reader) documentPane() {
 						_ = r.zoom.Get()
 						_ = r.line.Get()
 						_ = r.gen.Get()
+						_ = r.linkRev()
 						_ = r.appearanceTick()
 						r.headBox = map[int]ui.Element{}
 						lineChanged := r.opts != nil && r.opts.Theme != nil && r.opts.Theme.LineHeight != r.line.Peek()

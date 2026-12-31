@@ -44,6 +44,7 @@ func (r *Reader) checkDisk() {
 		}
 	}
 	r.rebuildFiles()
+	r.refreshLinks()
 	r.dropMissingRecent()
 	path = r.path.Peek()
 	if path == "" {

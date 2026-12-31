@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	links      *linkState
 	search     *searchState
 	export     *exportState
 	look       *appearance
@@ -167,6 +168,7 @@ func New(o Options) *Reader {
 	r.loadAppearance(st.Theme)
 	r.loadFilesPrefs()
 	r.found = r.newHighlight()
+	r.initLinks()
 	r.initSearch()
 	r.loadNav()
 	if o.Path != "" {
@@ -231,6 +233,7 @@ func (r *Reader) showWelcome() {
 	r.files.Set(nil)
 	r.meta.Set(doc.FileMeta{})
 	r.heads.Set(nil)
+	r.refreshLinks()
 }
 
 func (r *Reader) rebuildFiles() {
@@ -348,6 +351,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		r.saveNav()
 	}
 	r.retitle()
+	r.refreshLinks()
 }
 
 func (r *Reader) restoreScroll(y float32) {
@@ -373,6 +377,7 @@ func (r *Reader) OpenFolder(dir string) {
 	if r.refresh != nil {
 		r.refresh()
 	}
+	r.refreshLinks()
 }
 
 func (r *Reader) Reload(keepScroll bool) {
@@ -413,6 +418,7 @@ func (r *Reader) Reload(keepScroll bool) {
 	if keepScroll {
 		r.restoreScroll(y)
 	}
+	r.refreshLinks()
 }
 
 func (r *Reader) OpenDefaultApps() {
@@ -774,6 +780,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 	}
 	o.Extensions = parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter
 	o.EnableFrontmatter()
+	r.bindLinks(o)
 	r.applyAppearanceOptions(o)
 	return o
 }
