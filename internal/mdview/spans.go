@@ -113,6 +113,7 @@ type spanBuilder struct {
 	// and CodeLink), and resolvers says which of those are set.
 	resolve   func(in parser.Inline) (string, bool)
 	resolvers uint8
+	wiki      func(raw string) (dest, label string, ok bool)
 	// lines keeps the lines of a paragraph's source, as
 	// Options.PreserveLineBreaks says.
 	lines bool
@@ -333,7 +334,7 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 	if sb.note != "" {
 		// A click scrolls to the footnote.
 		if sb.noteLink == 0 {
-			p.links = append(p.links, paraLink{note: sb.note, refStart: sb.noteStart})
+			p.links = append(p.links, paraLink{dest: FootnoteDest(sb.note), note: sb.note, refStart: sb.noteStart, live: true})
 			sb.noteLink = len(p.links)
 		}
 		link = sb.noteLink
@@ -472,19 +473,11 @@ func (sb *spanBuilder) size(s spanStyle) float32 {
 // addText adds the text of inline n, exact when it is its source's
 // bytes, else aligned with them, as an escape or an entity is.
 func (sb *spanBuilder) addText(n *parser.Inline, exact bool, s spanStyle) {
-	if exact && strings.Contains(n.Text, "==") {
-		sb.addMarks(n, s)
+	if exact && sb.wiki != nil && strings.Contains(n.Text, "[[") {
+		sb.addWikis(n, s)
 		return
 	}
-	if exact && strings.Contains(n.Text, "**") {
-		sb.addSpacedStrong(n, s)
-		return
-	}
-	if exact {
-		sb.add(n.Text, n.Start, n.End, true, s)
-	} else {
-		sb.addAligned(n.Text, n.Start, n.End, s)
-	}
+	sb.addPlain(n, exact, s)
 }
 
 // addSpacedStrong bolds ** x ** that CommonMark left as text because of
