@@ -202,7 +202,17 @@ func (r *Reader) navApplyPending() {
 		return
 	}
 	if p.Anchor != "" && r.md != nil {
-		_ = r.md.ScrollToAnchor(p.Anchor)
+		if r.md.ScrollToAnchor(p.Anchor) {
+			return
+		}
+		y := p.Offset * r.zoomOr1()
+		if y < 0 {
+			y = 0
+		}
+		r.scroll.ScrollTo(0, y)
+		r.spots.pending = nil
+		r.spots.hold = false
+		r.spots.live = p
 	}
 }
 
