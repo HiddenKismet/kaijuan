@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	look       *appearance
 }
 
 type Options struct {
@@ -156,6 +157,7 @@ func New(o Options) *Reader {
 		viewW:     ui.NewSignal(float32(0)),
 		expanded:  map[string]bool{},
 	}
+	r.loadAppearance(st.Theme)
 	r.found = r.newHighlight()
 	if o.Path != "" {
 		r.Open(o.Path, false)
@@ -192,6 +194,7 @@ func (r *Reader) RecentFiles() []string {
 
 func (r *Reader) Close() {
 	r.closed = true
+	r.unbindAppearance()
 	r.save()
 }
 
@@ -201,7 +204,7 @@ func (r *Reader) Attach(win *mygo.Window, post func(func())) {
 		r.post = post
 	}
 	_ = win.SetIcon(brand.IconPNG)
-	r.applyChrome()
+	r.bindAppearance()
 }
 
 func (r *Reader) showWelcome() {
@@ -538,11 +541,15 @@ func (r *Reader) ToggleRight() {
 }
 
 func (r *Reader) ToggleTheme() {
+	if r.takeAppearanceThemeToggle() {
+		return
+	}
 	y := r.scroll.Y()
 	r.theme.Set(string(theme.Next(theme.Parse(r.theme.Peek()))))
 	r.gen.Update(func(n int) int { return n + 1 })
 	r.restoreScroll(y)
 	r.applyChrome()
+	r.noteAppearanceTheme()
 	r.save()
 }
 
@@ -650,6 +657,7 @@ func (r *Reader) save() {
 		LastFolder: r.rootDir,
 		Recent:     r.recent.Peek(),
 	})
+	r.saveAppearance()
 }
 
 func (r *Reader) retitle() {
@@ -664,6 +672,9 @@ func (r *Reader) retitle() {
 }
 
 func (r *Reader) applyChrome() {
+	if r.applyAppearanceChrome() {
+		return
+	}
 	if r.win == nil {
 		return
 	}
@@ -730,6 +741,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 	}
 	o.Extensions = parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter
 	o.EnableFrontmatter()
+	r.applyAppearanceOptions(o)
 	return o
 }
 

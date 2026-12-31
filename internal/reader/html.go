@@ -15,6 +15,8 @@ import (
 )
 
 func (r *Reader) renderHTML(raw string) {
+	r.beginHTMLAppearance()
+	defer r.endHTMLAppearance()
 	raw = keepAngleAutolinks(raw)
 	nodes, err := html.ParseFragment(strings.NewReader(raw), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
 	if err != nil || len(nodes) == 0 {
@@ -74,7 +76,7 @@ func (r *Reader) emitHTML(nodes []*html.Node, center bool) {
 		case html.CommentNode:
 			return
 		case html.TextNode:
-			md.WriteString(escapeMD(collapseHTMLSpace(n.Data)))
+			md.WriteString(escapeMD(htmlSpace(n.Data)))
 			return
 		case html.ElementNode:
 		default:
@@ -313,7 +315,7 @@ func htmlInlineFlat(n *html.Node) string {
 
 func htmlInlineMode(n *html.Node, flat bool) string {
 	if n.Type == html.TextNode {
-		return escapeMD(collapseHTMLSpace(n.Data))
+		return escapeMD(htmlSpace(n.Data))
 	}
 	if n.Type != html.ElementNode {
 		var b strings.Builder
@@ -368,7 +370,7 @@ func htmlInlineMode(n *html.Node, flat bool) string {
 
 func htmlMarkdown(n *html.Node) string {
 	if n.Type == html.TextNode {
-		return escapeMD(collapseHTMLSpace(n.Data))
+		return escapeMD(htmlSpace(n.Data))
 	}
 	var b strings.Builder
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -732,6 +734,27 @@ func attrOf(n *html.Node, name string) string {
 		}
 	}
 	return ""
+}
+
+var htmlAppearance *Reader
+
+func (r *Reader) beginHTMLAppearance() { htmlAppearance = r }
+
+func (r *Reader) endHTMLAppearance() { htmlAppearance = nil }
+
+func htmlSpace(s string) string {
+	if htmlAppearance != nil && htmlAppearance.look != nil && htmlAppearance.look.breaks.Peek() {
+		return keepHTMLLineBreaks(s)
+	}
+	return collapseHTMLSpace(s)
+}
+
+func keepHTMLLineBreaks(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		lines[i] = collapseHTMLSpace(line)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func collapseHTMLSpace(s string) string {

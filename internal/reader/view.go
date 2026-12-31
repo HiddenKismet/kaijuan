@@ -23,6 +23,7 @@ func (r *Reader) View() {
 	r.post = c.Post
 	r.viewW.Set(c.Size().Get().Width)
 	r.bindShortcuts()
+	r.watchAppearance()
 	r.armWatch()
 	ui.Watch(r.finding.Get, func(open, _ bool) {
 		if open {
@@ -125,6 +126,9 @@ func (r *Reader) View() {
 }
 
 func (r *Reader) showLeft() bool {
+	if r.sidebarsHidden() {
+		return false
+	}
 	if !r.left.Get() {
 		return false
 	}
@@ -132,6 +136,9 @@ func (r *Reader) showLeft() bool {
 }
 
 func (r *Reader) showRight() bool {
+	if r.sidebarsHidden() {
+		return false
+	}
 	if !r.right.Get() {
 		return false
 	}
@@ -139,10 +146,16 @@ func (r *Reader) showRight() bool {
 }
 
 func (r *Reader) leftOverlay() bool {
+	if r.sidebarsHidden() {
+		return false
+	}
 	return r.leftOver.Get() && ui.Current().Size().Get().Width < 720
 }
 
 func (r *Reader) rightOverlay() bool {
+	if r.sidebarsHidden() {
+		return false
+	}
 	return r.rightOver.Get() && ui.Current().Size().Get().Width < 960
 }
 
@@ -234,6 +247,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	item("left")
 	item("right")
 	item("theme")
+	r.fillAppearanceMenu(m)
 	item("zoom-in")
 	item("zoom-out")
 	item("zoom-reset")
@@ -670,6 +684,7 @@ func (r *Reader) documentPane() {
 						_ = r.zoom.Get()
 						_ = r.line.Get()
 						_ = r.gen.Get()
+						_ = r.appearanceTick()
 						r.headBox = map[int]ui.Element{}
 						lineChanged := r.opts != nil && r.opts.Theme != nil && r.opts.Theme.LineHeight != r.line.Peek()
 						if lineChanged || r.findGen != r.gen.Peek() {
