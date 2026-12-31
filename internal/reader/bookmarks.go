@@ -48,7 +48,7 @@ type bookmarkState struct {
 	boxes   map[int]ui.Element
 	rev     *ui.Signal[int]
 	tab     *ui.Signal[bool]
-	paint   *ui.TextHighlight
+	painted map[int]ui.Element
 	next    int
 	pending string
 }
@@ -72,11 +72,6 @@ func (r *Reader) initMarks() {
 		rev:   ui.NewSignal(0),
 		tab:   ui.NewSignal(false),
 	}
-	r.marks.paint = &ui.TextHighlight{
-		Terms:   r.markPaintTerms,
-		Current: func() int { return -1 },
-		Color:   s.RGBA(72, 187, 120, 0.38),
-	}
 	if r.persist {
 		r.marks.all = loadMarks()
 		r.marks.next = nextMarkID(r.marks.all)
@@ -99,16 +94,28 @@ func (r *Reader) noteMarkBlock(i int, el ui.Element) {
 		r.marks.boxes = map[int]ui.Element{}
 	}
 	r.marks.boxes[i] = el
+	r.paintMarkBlock(i, el)
 }
 
-func (r *Reader) paintMarks() {
-	if r.marks == nil || r.md == nil || r.marks.paint == nil {
+func (r *Reader) paintMarkBlock(block int, el ui.Element) {
+	if r.marks == nil || !el.Valid() {
 		return
 	}
-	r.md.HighlightText(r.marks.paint)
+	if r.marks.painted == nil {
+		r.marks.painted = map[int]ui.Element{}
+	}
+	if prev, ok := r.marks.painted[block]; ok && prev == el {
+		return
+	}
+	r.marks.painted[block] = el
+	el.HighlightText(&ui.TextHighlight{
+		Terms:   func() []string { return r.markTermsForBlock(block) },
+		Current: func() int { return -1 },
+		Color:   s.RGBA(72, 187, 120, 0.38),
+	})
 }
 
-func (r *Reader) markPaintTerms() []string {
+func (r *Reader) markTermsForBlock(block int) []string {
 	if r.marks == nil {
 		return nil
 	}
@@ -121,7 +128,7 @@ func (r *Reader) markPaintTerms() []string {
 			continue
 		}
 		hit := r.marks.hits[m.ID]
-		if !hit.ok || m.Quote == "" || seen[m.Quote] {
+		if !hit.ok || hit.block != block || m.Quote == "" || seen[m.Quote] {
 			continue
 		}
 		seen[m.Quote] = true
@@ -222,7 +229,10 @@ func (r *Reader) highlightSelection() {
 		return
 	}
 	doc := extractDoc(r.source.Peek())
-	start, end, ok := locateQuote(doc.hay, quote, "", "")
+	start, end, ok := r.locateSelectedQuote(doc, quote)
+	if !ok {
+		start, end, ok = locateQuote(doc.hay, quote, "", "")
+	}
 	if !ok {
 		start, end, ok = locateQuote(doc.hay, collapseSpace(quote), "", "")
 		quote = collapseSpace(quote)
@@ -242,6 +252,49 @@ func (r *Reader) highlightSelection() {
 		Suffix: suffix,
 	})
 	r.showMarksTab()
+}
+
+func (r *Reader) locateSelectedQuote(doc docText, quote string) (int, int, bool) {
+	span, ok := r.selectedSpan(doc)
+	if !ok {
+		return 0, 0, false
+	}
+	local, _, found := locateQuote(span.text, quote, "", "")
+	if !found {
+		local, _, found = locateQuote(span.text, collapseSpace(quote), "", "")
+		quote = collapseSpace(quote)
+	}
+	if !found {
+		return 0, 0, false
+	}
+	start := span.start + local
+	return start, start + utf8.RuneCountInString(quote), true
+}
+
+func (r *Reader) selectedSpan(doc docText) (docSpan, bool) {
+	if r.md == nil || r.marks == nil {
+		return docSpan{}, false
+	}
+	parts := r.md.SelectedTexts()
+	if len(parts) == 0 || !parts[0].Element.Valid() {
+		return docSpan{}, false
+	}
+	sel := parts[0].Element.Bounds()
+	mid := sel.Y + sel.H/2
+	for _, span := range doc.spans {
+		el, ok := r.marks.boxes[span.block]
+		if !ok || !el.Valid() {
+			continue
+		}
+		b := el.Bounds()
+		if b.H <= 0 {
+			continue
+		}
+		if mid >= b.Y && mid <= b.Y+b.H {
+			return span, true
+		}
+	}
+	return docSpan{}, false
 }
 
 func (r *Reader) selectedPlain() string {

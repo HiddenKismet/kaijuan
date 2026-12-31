@@ -678,7 +678,6 @@ func (r *Reader) documentPane() {
 						r.opts = r.makeOptions()
 						r.md = mdview.View(r.source, r.opts)
 						r.md.HighlightText(r.found)
-						r.paintMarks()
 					})
 				})
 				ui.Effect(func() {

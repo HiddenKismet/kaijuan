@@ -1,6 +1,7 @@
 package reader
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,6 +118,77 @@ func TestHighlightFromMenuAndFindStillCounts(t *testing.T) {
 	if n := r.found.Count(); n != 2 {
 		t.Fatalf("find count %d, want 2", n)
 	}
+}
+
+func TestHighlightPaintsOnlyTheMarkedCopy(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "note.md")
+	src := "重复句子在这里。\n\n中间隔开。\n\n重复句子在这里。\n"
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	first, ok := tt.Find("重复句子在这里。")
+	if !ok {
+		t.Fatalf("first copy missing: %q", tt.Texts())
+	}
+	mid, ok := tt.Find("中间隔开。")
+	if !ok {
+		t.Fatalf("middle missing: %q", tt.Texts())
+	}
+	second := ui.Rect{X: first.X, Y: mid.Y + mid.H + 4, W: first.W, H: first.H + 8}
+	tt.Drag(ui.Point{X: second.X + 2, Y: second.Y + second.H/2}, ui.Point{X: second.X + second.W - 2, Y: second.Y + second.H/2})
+	tt.Frame()
+	tt.RightClickAt(ui.Point{X: second.X + 8, Y: second.Y + second.H/2})
+	if err := tt.ChooseMenuItem("划线"); err != nil {
+		t.Fatalf("划线: %v menu=%v", err, tt.Menu())
+	}
+	tt.Frame()
+	if len(r.currentMarks()) != 1 {
+		t.Fatalf("highlight missing: %+v", r.currentMarks())
+	}
+	shot := tt.Image()
+	firstGreen := highlightPixels(shot, first)
+	secondGreen := highlightPixels(shot, second)
+	if secondGreen < 8 {
+		t.Fatalf("marked copy was not painted: first=%d second=%d", firstGreen, secondGreen)
+	}
+	if firstGreen >= 8 {
+		t.Fatalf("unmarked copy was painted too: first=%d second=%d", firstGreen, secondGreen)
+	}
+}
+
+func highlightPixels(img *image.RGBA, box ui.Rect) int {
+	n := 0
+	minX, minY := int(box.X), int(box.Y)
+	maxX, maxY := int(box.X+box.W), int(box.Y+box.H)
+	b := img.Bounds()
+	if minX < b.Min.X {
+		minX = b.Min.X
+	}
+	if minY < b.Min.Y {
+		minY = b.Min.Y
+	}
+	if maxX > b.Max.X {
+		maxX = b.Max.X
+	}
+	if maxY > b.Max.Y {
+		maxY = b.Max.Y
+	}
+	for y := minY; y < maxY; y++ {
+		for x := minX; x < maxX; x++ {
+			c := img.RGBAAt(x, y)
+			if c.G > 140 && c.G > c.R+20 && c.G > c.B {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func TestBookmarkRematchAndStaleAfterEdit(t *testing.T) {
