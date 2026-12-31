@@ -88,6 +88,7 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 
 func fileMenu(r *reader.Reader, open, openFolder *mygo.MenuItem) []*mygo.MenuItem {
 	items := []*mygo.MenuItem{open, openFolder}
+	items = append(items, r.ExportMenuItems()...)
 	items = append(items, &mygo.MenuItem{Label: "关联 Markdown 文件", Click: func(*mygo.MenuItem, *mygo.Window) { r.AssociateMarkdown() }})
 	for _, c := range r.ExportedCommands() {
 		if c.ID != "default-apps" {

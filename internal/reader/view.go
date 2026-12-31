@@ -222,6 +222,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	}
 	item("open")
 	item("open-folder")
+	r.fillExportMenu(m)
 	m.Item("关联 Markdown 文件").OnClick(r.AssociateMarkdown)
 	item("default-apps")
 	r.recentMenu(m)

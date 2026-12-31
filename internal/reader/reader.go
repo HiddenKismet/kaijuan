@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	export     *exportState
 }
 
 type Options struct {
@@ -155,6 +156,7 @@ func New(o Options) *Reader {
 		headKids:  map[int]bool{},
 		viewW:     ui.NewSignal(float32(0)),
 		expanded:  map[string]bool{},
+		export:    newExport(),
 	}
 	r.found = r.newHighlight()
 	if o.Path != "" {
@@ -726,6 +728,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 				c := cmd
 				m.Item(c.Label).OnClick(c.Run)
 			}
+			r.addExportMenu(m, selection)
 		},
 	}
 	o.Extensions = parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter
