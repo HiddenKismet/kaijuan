@@ -248,6 +248,7 @@ func (r *Reader) fillMenu(m *ui.Menu) {
 	}
 	m.Separator()
 	item("find")
+	r.fillMarkMenu(m)
 	r.searchMenu(m)
 	m.Separator()
 	item("left")
@@ -297,34 +298,31 @@ func (r *Reader) sidePane() {
 	ui.Column().Style(s.Width(260), s.MinHeight(0), s.Dynamic(func() s.Attr {
 		return s.Background(theme.Of(theme.Parse(r.theme.Get())).Sidebar)
 	}), panelMotion(), s.Enter(s.Collapse(true)), s.Exit(s.Collapse(true))).Children(func() {
-		ui.Row().Style(s.Padding(8, 10, 4, 10), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-			r.tabButton("信息", iconInfo, true)
-			r.tabButton("大纲", iconOutline, false)
-		})
-		ui.Show(r.infoTab, r.infoPane, r.outlinePane)
+		r.sideTabs()
+		r.sideBody()
 	})
 }
 
 func (r *Reader) tabButton(label string, icon *ui.SVG, info bool) {
 	ui.Box().
 		Style(s.Padding(4, 10), s.Radius(6), s.Cursor(s.CursorPointer), s.Dynamic(func() s.Attr {
-			if r.infoTab.Get() == info {
+			if r.infoTab.Get() == info && !r.marksTabOn() {
 				return s.Background(theme.Of(theme.Parse(r.theme.Get())).Selected)
 			}
 			return s.Background(s.Transparent)
 		}), s.Hover(s.Background(s.Palette.SurfaceHover)), hoverMotion()).
-		OnClick(func() { r.infoTab.Set(info) }).
+		OnClick(func() { r.pickInfoTab(info) }).
 		Label(label).
 		Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 				ui.Icon(icon).Style(s.Width(12), s.Height(12), s.NoShrink(true), s.Dynamic(func() s.Attr {
-					if r.infoTab.Get() == info {
+					if r.infoTab.Get() == info && !r.marksTabOn() {
 						return s.TextColor(theme.Of(theme.Parse(r.theme.Get())).Text)
 					}
 					return s.TextColor(s.Palette.TextMuted)
 				}))
 				ui.Text(label).Style(s.FontSize(theme.SizeCaption), s.LineHeight(1.35), s.Dynamic(func() s.Attr {
-					if r.infoTab.Get() == info {
+					if r.infoTab.Get() == info && !r.marksTabOn() {
 						return s.TextColor(theme.Of(theme.Parse(r.theme.Get())).Text)
 					}
 					return s.TextColor(s.Palette.TextMuted)
@@ -379,6 +377,7 @@ func (r *Reader) infoPane() {
 			r.stat("字符", func() string { return fmt.Sprintf("%d", doc.CharCount(r.source.Get())) })
 			r.stat("标题", func() string { return fmt.Sprintf("%d", len(r.heads.Get())) })
 		})
+		r.backlinksPane()
 	})
 }
 
@@ -705,6 +704,7 @@ func (r *Reader) documentPane() {
 						_ = r.zoom.Get()
 						_ = r.line.Get()
 						_ = r.gen.Get()
+						_ = r.linkRev()
 						_ = r.appearanceTick()
 						r.headBox = map[int]ui.Element{}
 						lineChanged := r.opts != nil && r.opts.Theme != nil && r.opts.Theme.LineHeight != r.line.Peek()

@@ -67,6 +67,7 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			{Role: mygo.RoleCopy},
 			{Role: mygo.RoleSelectAll},
 			item(cmds["find"]),
+			item(cmds["bookmark"]),
 			item(cmds["quick-open"]),
 			item(cmds["folder-search"]),
 		}},
@@ -83,7 +84,11 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 }
 
 func viewMenu(r *reader.Reader, item func(reader.Command) *mygo.MenuItem, cmds map[string]reader.Command) []*mygo.MenuItem {
-	items := []*mygo.MenuItem{item(cmds["sidebar"]), item(cmds["theme"])}
+	items := []*mygo.MenuItem{
+		item(cmds["sidebar"]),
+		{Label: "书签", Click: func(*mygo.MenuItem, *mygo.Window) { r.ShowMarks() }},
+		item(cmds["theme"]),
+	}
 	items = append(items, reader.AppearanceNativeItems(r, item)...)
 	items = append(items, mygo.Separator(), item(cmds["zoom-in"]), item(cmds["zoom-out"]), item(cmds["zoom-reset"]), mygo.Separator())
 	return append(items, reader.FilesViewItems(r)...)
