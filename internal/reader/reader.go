@@ -126,46 +126,46 @@ func New(o Options) *Reader {
 		st = LoadSettings()
 	}
 	r := &Reader{
-		math:      o.Math,
-		diagram:   o.Diagram,
-		images:    o.Images,
-		source:    ui.NewSignal(""),
-		shown:     ui.NewSignal(""),
-		path:      ui.NewSignal(""),
-		errText:   ui.NewSignal(""),
-		theme:     ui.NewSignal(st.Theme),
-		zoom:      ui.NewSignal(st.Zoom),
-		line:      ui.NewSignal(theme.LineHeightFor("")),
-		sidebar:   ui.NewSignal(st.Sidebar),
-		left:      ui.NewSignal(st.Left),
-		right:     ui.NewSignal(st.Right),
-		infoTab:   ui.NewSignal(false),
-		zoomHUD:   ui.NewSignal(false),
-		finding:   ui.NewSignal(false),
-		query:     ui.NewSignal(""),
-		match:     ui.NewSignal(0),
-		help:      ui.NewSignal(false),
-		gen:       ui.NewSignal(0),
-		foundRev:  ui.NewSignal(0),
-		files:     ui.NewSignalFunc([]FileEntry{}, slices.Equal),
-		recent:    ui.NewSignalFunc(ExistingRecent(st.Recent), slices.Equal),
-		words:     ui.NewSignal(0),
-		last:      st.Last,
-		meta:      ui.NewSignal(doc.FileMeta{}),
-		heads:     ui.NewSignalFunc([]mdview.Heading{}, slices.Equal),
-		anchor:    ui.NewSignal(""),
-		section:   ui.NewSignal(""),
-		nav:       ui.NewSignal(0),
-		scroll:    ui.NewScrollState(),
-		persist:   o.Persist,
-		headBox:   map[int]ui.Element{},
-		folded:    map[string]bool{},
-		leftOver:  ui.NewSignal(false),
-		rightOver: ui.NewSignal(false),
-		foldGen:   ui.NewSignal(0),
-		headKids:  map[int]bool{},
-		viewW:     ui.NewSignal(float32(0)),
-		expanded:  map[string]bool{},
+		math:       o.Math,
+		diagram:    o.Diagram,
+		images:     o.Images,
+		source:     ui.NewSignal(""),
+		shown:      ui.NewSignal(""),
+		path:       ui.NewSignal(""),
+		errText:    ui.NewSignal(""),
+		theme:      ui.NewSignal(st.Theme),
+		zoom:       ui.NewSignal(st.Zoom),
+		line:       ui.NewSignal(theme.LineHeightFor("")),
+		sidebar:    ui.NewSignal(st.Sidebar),
+		left:       ui.NewSignal(st.Left),
+		right:      ui.NewSignal(st.Right),
+		infoTab:    ui.NewSignal(false),
+		zoomHUD:    ui.NewSignal(false),
+		finding:    ui.NewSignal(false),
+		query:      ui.NewSignal(""),
+		match:      ui.NewSignal(0),
+		help:       ui.NewSignal(false),
+		gen:        ui.NewSignal(0),
+		foundRev:   ui.NewSignal(0),
+		files:      ui.NewSignalFunc([]FileEntry{}, slices.Equal),
+		recent:     ui.NewSignalFunc(ExistingRecent(st.Recent), slices.Equal),
+		words:      ui.NewSignal(0),
+		last:       st.Last,
+		meta:       ui.NewSignal(doc.FileMeta{}),
+		heads:      ui.NewSignalFunc([]mdview.Heading{}, slices.Equal),
+		anchor:     ui.NewSignal(""),
+		section:    ui.NewSignal(""),
+		nav:        ui.NewSignal(0),
+		scroll:     ui.NewScrollState(),
+		persist:    o.Persist,
+		headBox:    map[int]ui.Element{},
+		folded:     map[string]bool{},
+		leftOver:   ui.NewSignal(false),
+		rightOver:  ui.NewSignal(false),
+		foldGen:    ui.NewSignal(0),
+		headKids:   map[int]bool{},
+		viewW:      ui.NewSignal(float32(0)),
+		expanded:   map[string]bool{},
 		export:     newExport(),
 		viewer:     ui.NewSignal(viewerState{}),
 		outlineRev: ui.NewSignal(0),
@@ -600,9 +600,25 @@ func (r *Reader) ToggleTheme() {
 	r.save()
 }
 
-func (r *Reader) ZoomIn()    { if r.zoomViewer(1.1) { return }; r.setZoom(r.zoom.Peek() * 1.1) }
-func (r *Reader) ZoomOut()   { if r.zoomViewer(1 / 1.1) { return }; r.setZoom(r.zoom.Peek() / 1.1) }
-func (r *Reader) ZoomReset() { if r.viewerOpen() { r.resetViewer(); return }; r.setZoom(1) }
+func (r *Reader) ZoomIn() {
+	if r.zoomViewer(1.1) {
+		return
+	}
+	r.setZoom(r.zoom.Peek() * 1.1)
+}
+func (r *Reader) ZoomOut() {
+	if r.zoomViewer(1 / 1.1) {
+		return
+	}
+	r.setZoom(r.zoom.Peek() / 1.1)
+}
+func (r *Reader) ZoomReset() {
+	if r.viewerOpen() {
+		r.resetViewer()
+		return
+	}
+	r.setZoom(1)
+}
 
 func (r *Reader) setZoom(z float32) {
 	if z < 0.5 {
