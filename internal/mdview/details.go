@@ -350,20 +350,22 @@ func (st *viewState) details(c *ui.Context, r *blockRow) {
 				note = st.openNoteLabel
 			}
 			r.inner = View(inner, &Options{
-				Theme:          &st.th,
-				Extensions:     st.o.Extensions,
-				OnLink:         st.o.OnLink,
-				OnAnchor:       anchor,
-				OnNote:         note,
-				hideNotes:      true,
-				LoadImage:      st.o.LoadImage,
-				OnImage:        st.o.OnImage,
-				Math:           st.o.Math,
-				InlineMath:     st.o.InlineMath,
-				HTML:           st.o.HTML,
-				Code:           st.o.Code,
-				CodeBlock:      st.o.CodeBlock,
-				ShareSelection: true,
+				Theme:              &st.th,
+				Extensions:         st.o.Extensions,
+				OnLink:             st.o.OnLink,
+				OnAnchor:           anchor,
+				OnNote:             note,
+				hideNotes:          true,
+				LoadImage:          st.o.LoadImage,
+				OnImage:            st.o.OnImage,
+				Math:               st.o.Math,
+				InlineMath:         st.o.InlineMath,
+				HTML:               st.o.HTML,
+				Code:               st.o.Code,
+				CodeBlock:          st.o.CodeBlock,
+				WrapCode:           st.o.WrapCode,
+				PreserveLineBreaks: st.o.PreserveLineBreaks,
+				ShareSelection:     true,
 			})
 		})
 	})

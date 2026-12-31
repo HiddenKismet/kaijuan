@@ -68,15 +68,7 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			{Role: mygo.RoleSelectAll},
 			item(cmds["find"]),
 		}},
-		{Label: "查看", Submenu: append([]*mygo.MenuItem{
-			item(cmds["sidebar"]),
-			item(cmds["theme"]),
-			mygo.Separator(),
-			item(cmds["zoom-in"]),
-			item(cmds["zoom-out"]),
-			item(cmds["zoom-reset"]),
-			mygo.Separator(),
-		}, reader.FilesViewItems(r)...)},
+		{Label: "查看", Submenu: viewMenu(r, item, cmds)},
 		{Label: "转到", Submenu: append([]*mygo.MenuItem{
 			item(cmds["back"]),
 			item(cmds["forward"]),
@@ -85,6 +77,13 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 			item(cmds["help"]),
 		}},
 	})
+}
+
+func viewMenu(r *reader.Reader, item func(reader.Command) *mygo.MenuItem, cmds map[string]reader.Command) []*mygo.MenuItem {
+	items := []*mygo.MenuItem{item(cmds["sidebar"]), item(cmds["theme"])}
+	items = append(items, reader.AppearanceNativeItems(r, item)...)
+	items = append(items, mygo.Separator(), item(cmds["zoom-in"]), item(cmds["zoom-out"]), item(cmds["zoom-reset"]), mygo.Separator())
+	return append(items, reader.FilesViewItems(r)...)
 }
 
 func fileMenu(r *reader.Reader, open, openFolder *mygo.MenuItem) []*mygo.MenuItem {

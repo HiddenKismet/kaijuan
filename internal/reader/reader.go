@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	look       *appearance
 	spots      navState
 	filesUI    *filesUI
 	viewer     *ui.Signal[viewerState]
@@ -160,6 +161,7 @@ func New(o Options) *Reader {
 		expanded:  map[string]bool{},
 		viewer:    ui.NewSignal(viewerState{}),
 	}
+	r.loadAppearance(st.Theme)
 	r.loadFilesPrefs()
 	r.found = r.newHighlight()
 	r.loadNav()
@@ -198,6 +200,7 @@ func (r *Reader) RecentFiles() []string {
 
 func (r *Reader) Close() {
 	r.closed = true
+	r.unbindAppearance()
 	r.navRemember()
 	r.saveNav()
 	r.save()
@@ -209,7 +212,7 @@ func (r *Reader) Attach(win *mygo.Window, post func(func())) {
 		r.post = post
 	}
 	_ = win.SetIcon(brand.IconPNG)
-	r.applyChrome()
+	r.bindAppearance()
 }
 
 func (r *Reader) showWelcome() {
@@ -495,6 +498,9 @@ func (r *Reader) closeFind() {
 }
 
 func (r *Reader) ToggleSidebar() {
+	if r.fullscreenLocksSidebars() {
+		return
+	}
 	on := !(r.left.Peek() || r.right.Peek())
 	r.left.Set(on)
 	r.right.Set(on)
@@ -520,6 +526,9 @@ func (r *Reader) windowWidth() float32 {
 }
 
 func (r *Reader) ToggleLeft() {
+	if r.fullscreenLocksSidebars() {
+		return
+	}
 	w := r.windowWidth()
 	if w > 0 && w < 720 {
 		r.leftOver.Set(!r.leftOver.Peek())
@@ -534,6 +543,9 @@ func (r *Reader) ToggleLeft() {
 }
 
 func (r *Reader) ToggleRight() {
+	if r.fullscreenLocksSidebars() {
+		return
+	}
 	w := r.windowWidth()
 	if w > 0 && w < 960 {
 		r.rightOver.Set(!r.rightOver.Peek())
@@ -551,11 +563,15 @@ func (r *Reader) ToggleRight() {
 }
 
 func (r *Reader) ToggleTheme() {
+	if r.takeAppearanceThemeToggle() {
+		return
+	}
 	y := r.scroll.Y()
 	r.theme.Set(string(theme.Next(theme.Parse(r.theme.Peek()))))
 	r.gen.Update(func(n int) int { return n + 1 })
 	r.restoreScroll(y)
 	r.applyChrome()
+	r.noteAppearanceTheme()
 	r.save()
 }
 
@@ -671,6 +687,7 @@ func (r *Reader) save() {
 		LastFolder: r.rootDir,
 		Recent:     r.recent.Peek(),
 	})
+	r.saveAppearance()
 	r.saveNav()
 	r.saveFilesPrefs()
 }
@@ -687,6 +704,9 @@ func (r *Reader) retitle() {
 }
 
 func (r *Reader) applyChrome() {
+	if r.applyAppearanceChrome() {
+		return
+	}
 	if r.win == nil {
 		return
 	}
@@ -749,6 +769,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 	}
 	o.Extensions = parser.Default | parser.ExtDollarMath | parser.ExtFrontmatter
 	o.EnableFrontmatter()
+	r.applyAppearanceOptions(o)
 	return o
 }
 
