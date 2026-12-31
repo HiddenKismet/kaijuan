@@ -601,6 +601,9 @@ func (r *Reader) answerLeave(save bool, cancel bool) {
 		r.edit.pending = nil
 		r.edit.leave = leaveNone
 		r.anchor.Set("")
+		if r.tabs != nil {
+			r.tabs.wantNew = false
+		}
 		r.bumpEdit()
 		return
 	}
