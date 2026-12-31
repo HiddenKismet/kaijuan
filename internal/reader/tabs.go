@@ -336,6 +336,9 @@ func (r *Reader) switchTab(i int) {
 	if r.tabs == nil || i < 0 || i >= len(r.tabs.items) || i == r.tabs.i {
 		return
 	}
+	if r.holdEditLeave(leaveOpen, "", false, "", func() { r.switchTab(i) }) {
+		return
+	}
 	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) {
 		r.history.SetScroll(r.scroll.Y())
 	}
@@ -392,6 +395,9 @@ func (r *Reader) closeTabAt(i int) {
 		return
 	}
 	closingCurrent := i == r.tabs.i
+	if closingCurrent && r.holdEditLeave(leaveOpen, "", false, "", func() { r.closeTabAt(i) }) {
+		return
+	}
 	if closingCurrent && r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) {
 		r.history.SetScroll(r.scroll.Y())
 	}
