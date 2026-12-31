@@ -34,6 +34,9 @@ func (r *Reader) armWatch() {
 }
 
 func (r *Reader) checkDisk() {
+	if r.editBeforeDisk() {
+		return
+	}
 	path := r.path.Peek()
 	if path != "" {
 		if _, err := os.Stat(path); err != nil {
@@ -261,6 +264,7 @@ func (r *Reader) followOpenFile(next string) {
 		return
 	}
 	r.history.ReplacePath(old, next)
+	r.tabsRenamed(old, next)
 	r.renameMarks(old, next)
 	r.navRename(old, next)
 	r.path.Set(next)

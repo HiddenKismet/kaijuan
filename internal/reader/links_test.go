@@ -362,4 +362,21 @@ func TestWikiResolveGoesThroughDocResolve(t *testing.T) {
 	if got := doc.Resolve(a, unc); got.Kind != doc.KindRejected {
 		t.Fatalf("UNC wiki was not rejected: href %q %+v", unc, got)
 	}
+	slash, _, ok := r.wikiLink(`//host/share/a`)
+	if !ok {
+		t.Fatal("slash UNC wiki parse failed")
+	}
+	if got := doc.Resolve(a, slash); got.Kind != doc.KindRejected {
+		t.Fatalf("slash UNC wiki was not rejected: href %q %+v", slash, got)
+	}
+	decoy := filepath.Join(dir, "host", "share", "a.md")
+	if err := os.MkdirAll(filepath.Dir(decoy), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(decoy, []byte("# Decoy\n\nopened-unc-decoy\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if found := findWikiFile(dir, a, []string{decoy}, `\\host\share\a`); found != "" {
+		t.Fatalf("UNC wiki resolved to local file %q", found)
+	}
 }

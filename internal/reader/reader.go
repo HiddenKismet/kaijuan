@@ -85,6 +85,8 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	edit       *editSession
+	tabs       *tabSet
 	marks      *bookmarkState
 	links      *linkState
 	search     *searchState
@@ -171,29 +173,13 @@ func New(o Options) *Reader {
 	r.loadAppearance(st.Theme)
 	r.loadFilesPrefs()
 	r.found = r.newHighlight()
+	r.initEdit()
 	r.initMarks()
 	r.initLinks()
 	r.initSearch()
 	r.loadNav()
-	if o.Path != "" {
-		r.Open(o.Path, false)
-	} else if o.Persist {
-		opened := false
-		if st.Last != "" {
-			if _, err := os.Stat(st.Last); err == nil {
-				r.Open(st.Last, false)
-				opened = true
-			}
-		}
-		if !opened {
-			r.showWelcome()
-			if st.LastFolder != "" && isDir(st.LastFolder) {
-				r.OpenFolder(st.LastFolder)
-			}
-		}
-	} else {
-		r.showWelcome()
-	}
+	r.startSession(o, st)
+	r.offerDrafts()
 	return r
 }
 
@@ -211,6 +197,7 @@ func (r *Reader) RecentFiles() []string {
 func (r *Reader) Close() {
 	r.stopSearch()
 	r.closed = true
+	r.closeEdit()
 	r.unbindAppearance()
 	r.navRemember()
 	r.saveNav()
@@ -223,8 +210,10 @@ func (r *Reader) Attach(win *mygo.Window, post func(func())) {
 	if post != nil {
 		r.post = post
 	}
+	r.flushSecondInstance()
 	_ = win.SetIcon(brand.IconPNG)
 	r.bindAppearance()
+	r.armEditClose()
 }
 
 func (r *Reader) showWelcome() {
@@ -256,6 +245,9 @@ func (r *Reader) toggleDir(path string) {
 }
 
 func (r *Reader) emptyWelcome() bool {
+	if r.editHoldsDoc() {
+		return false
+	}
 	return r.path.Get() == "" && r.source.Get() == ""
 }
 
@@ -281,7 +273,13 @@ func (r *Reader) setSource(src string) {
 }
 
 func (r *Reader) Open(path string, keepScroll bool) {
+	if r.holdEditLeave(leaveOpen, path, keepScroll, "", func() { r.Open(path, keepScroll) }) {
+		return
+	}
 	r.closeViewer()
+	if r.tabsTakeOpen(path, keepScroll) {
+		return
+	}
 	path = filepath.Clean(path)
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
@@ -353,12 +351,14 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	} else if r.anchor.Peek() == "" {
 		r.scroll.ScrollTo(0, 0)
 	}
+	r.editOpened()
 	r.navArrive()
 	if r.persist {
 		r.saveNav()
 	}
 	r.retitle()
 	r.refreshLinks()
+	r.tabsDidOpen()
 }
 
 func (r *Reader) restoreScroll(y float32) {
@@ -388,6 +388,10 @@ func (r *Reader) OpenFolder(dir string) {
 }
 
 func (r *Reader) Reload(keepScroll bool) {
+	if r.editDirty() {
+		r.editReloaded()
+		return
+	}
 	r.rebuildFiles()
 	p := r.path.Peek()
 	if p == "" {
@@ -500,6 +504,9 @@ func (r *Reader) OpenFolderDialog() {
 }
 
 func (r *Reader) OpenFind() {
+	if r.editFind() {
+		return
+	}
 	r.finding.Set(true)
 	if r.findInput != nil {
 		r.findInput.Focus()
@@ -614,6 +621,9 @@ func (r *Reader) setZoom(z float32) {
 func (r *Reader) ToggleHelp() { r.help.Set(!r.help.Peek()) }
 
 func (r *Reader) Back() {
+	if r.holdEditLeave(leaveBack, "", false, "", r.Back) {
+		return
+	}
 	if !r.history.CanBack() {
 		return
 	}
@@ -621,6 +631,9 @@ func (r *Reader) Back() {
 }
 
 func (r *Reader) Forward() {
+	if r.holdEditLeave(leaveForward, "", false, "", r.Forward) {
+		return
+	}
 	if !r.history.CanForward() {
 		return
 	}
@@ -634,7 +647,7 @@ func (r *Reader) stepHistory(move, undo func() string) {
 	defer r.navEndStep()
 	r.history.SetScroll(r.scroll.Y())
 	target := move()
-	r.Open(target, false)
+	r.openFromHistory(target)
 	if samePath(r.path.Peek(), target) {
 		r.spots.pending = nil
 		r.spots.hold = false
@@ -646,6 +659,9 @@ func (r *Reader) stepHistory(move, undo func() string) {
 }
 
 func (r *Reader) Follow(href string) bool {
+	if r.tabsFollow(href) {
+		return true
+	}
 	link := doc.Resolve(r.path.Peek(), href)
 	switch link.Kind {
 	case doc.KindAnchor:
@@ -653,6 +669,9 @@ func (r *Reader) Follow(href string) bool {
 	case doc.KindExternal:
 		return false
 	case doc.KindLocalDoc:
+		if r.holdEditLeave(leaveFollow, link.Path, false, href, func() { r.Follow(href) }) {
+			return true
+		}
 		before := r.path.Peek()
 		r.anchor.Set(link.Anchor)
 		r.Open(link.Path, false)
@@ -705,12 +724,16 @@ func (r *Reader) save() {
 		LastFolder: r.rootDir,
 		Recent:     r.recent.Peek(),
 	})
+	r.saveTabs()
 	r.saveAppearance()
 	r.saveNav()
 	r.saveFilesPrefs()
 }
 
 func (r *Reader) retitle() {
+	if r.applyEditTitle() {
+		return
+	}
 	if r.win == nil {
 		return
 	}
@@ -751,6 +774,7 @@ func (r *Reader) makeOptions() *mdview.Options {
 		OnLink: func(url string) bool {
 			return r.Follow(url)
 		},
+		OnLinkNewTab: r.followNewTab,
 		LoadImage: func(raw string) (ui.ImageSource, error) {
 			return r.images.Load(raw, r.imageDir())
 		},
