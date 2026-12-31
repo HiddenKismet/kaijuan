@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
 	"github.com/egoist/mygo/ui"
 )
@@ -145,6 +146,79 @@ func TestSortMenuChangesSidebarOrder(t *testing.T) {
 	if len(got) < 2 || got[0] != "zeta.md" || got[1] != "alpha.md" {
 		t.Fatalf("sidebar after mtime sort %v", got)
 	}
+}
+
+func TestNativeGotoMenuFollowsSidebarAfterExpandAndDiskChange(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	sub := filepath.Join(dir, "notes")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(sub, "b.md")
+	if err := os.WriteFile(a, []byte("# A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(nested, []byte("# B\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	var native []*mygo.MenuItem
+	r.SetMenuRefresh(func() { native = FilesGotoItems(r) })
+	native = FilesGotoItems(r)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if nativeGotoEnabled(native, "上一篇") {
+		t.Fatalf("collapsed folder left previous enabled: live=%q", r.neighborFile(-1))
+	}
+	if err := tt.Click("notes"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if r.neighborFile(-1) == "" {
+		t.Fatalf("expand did not reveal a previous file files=%v texts=%q", r.files.Peek(), tt.Texts())
+	}
+	if !nativeGotoEnabled(native, "上一篇") {
+		t.Fatalf("native previous stayed disabled after expand, live previous %q", r.neighborFile(-1))
+	}
+	extra := filepath.Join(dir, "c.md")
+	if err := os.WriteFile(extra, []byte("# C\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.checkDisk()
+	tt.Frame()
+	if r.neighborFile(1) == "" {
+		t.Fatalf("disk add did not create a next file: files=%v", namesOf(r.files.Peek()))
+	}
+	if !nativeGotoEnabled(native, "下一篇") {
+		t.Fatalf("native next stayed disabled after a file was added, live next %q", r.neighborFile(1))
+	}
+	if err := os.Remove(nested); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(extra); err != nil {
+		t.Fatal(err)
+	}
+	r.checkDisk()
+	tt.Frame()
+	if r.neighborFile(-1) != "" || r.neighborFile(1) != "" {
+		t.Fatalf("disk remove left neighbors prev=%q next=%q", r.neighborFile(-1), r.neighborFile(1))
+	}
+	if nativeGotoEnabled(native, "上一篇") || nativeGotoEnabled(native, "下一篇") {
+		t.Fatal("native goto stayed enabled after the other files were removed")
+	}
+}
+
+func nativeGotoEnabled(items []*mygo.MenuItem, label string) bool {
+	for _, it := range items {
+		if it.Label == label {
+			return !it.Disabled
+		}
+	}
+	return false
 }
 
 func namesOf(entries []FileEntry) []string {

@@ -97,6 +97,35 @@ func (r *Reader) setFileSort(mode string) {
 	}
 }
 
+func (r *Reader) rebuildSidebarFiles() {
+	prev := r.files.Peek()
+	var next []FileEntry
+	if r.rootDir == "" {
+		next = nil
+	} else {
+		if r.expanded == nil {
+			r.expanded = map[string]bool{}
+		}
+		next = r.listSidebarFiles()
+	}
+	r.files.Set(next)
+	if r.refresh != nil && !fileEntriesEqual(prev, next) {
+		r.refresh()
+	}
+}
+
+func fileEntriesEqual(a, b []FileEntry) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func (r *Reader) listSidebarFiles() []FileEntry {
 	if r.filesUI != nil && r.filesUI.sort != nil {
 		_ = r.filesUI.sort.Get()

@@ -220,14 +220,7 @@ func (r *Reader) showWelcome() {
 }
 
 func (r *Reader) rebuildFiles() {
-	if r.rootDir == "" {
-		r.files.Set(nil)
-		return
-	}
-	if r.expanded == nil {
-		r.expanded = map[string]bool{}
-	}
-	r.files.Set(r.listSidebarFiles())
+	r.rebuildSidebarFiles()
 }
 
 func (r *Reader) toggleDir(path string) {
