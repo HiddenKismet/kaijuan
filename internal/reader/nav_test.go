@@ -251,24 +251,36 @@ func TestZoomAndWidthKeepPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	settleNav(tt)
-	if !tt.HasText("arrived-Zoom") {
-		t.Fatalf("later heading missing before zoom: %q", tt.Texts())
+	before := r.capturePlace()
+	y0 := r.scroll.Y()
+	if before.Anchor != "later" || y0 < 100 {
+		t.Fatalf("did not reach later: y=%v place=%+v", y0, before)
+	}
+	assertKept := func(when string) {
+		t.Helper()
+		got := r.capturePlace()
+		if got.Anchor != before.Anchor {
+			t.Fatalf("%s lost section %q -> %q y %v -> %v offset %v -> %v", when, before.Anchor, got.Anchor, y0, r.scroll.Y(), before.Offset, got.Offset)
+		}
+		if navAbs(got.Offset-before.Offset) > 8 {
+			t.Fatalf("%s lost offset %v -> %v y %v -> %v", when, before.Offset, got.Offset, y0, r.scroll.Y())
+		}
+		if r.scroll.Y() < 100 {
+			t.Fatalf("%s scrolled back to the top: y=%v place=%+v", when, r.scroll.Y(), got)
+		}
 	}
 	r.ZoomIn()
 	settleNav(tt)
-	if !tt.HasText("Later") && !tt.HasText("arrived-Zoom") {
-		t.Fatalf("zoom lost the later section: y=%v texts=%q", r.scroll.Y(), tt.Texts())
-	}
+	assertKept("zoom in")
+	r.ZoomOut()
+	settleNav(tt)
+	assertKept("zoom out")
 	tt.Resize(900, 760)
 	settleNav(tt)
-	if !tt.HasText("Later") && !tt.HasText("arrived-Zoom") {
-		t.Fatalf("width change lost the later section: y=%v texts=%q", r.scroll.Y(), tt.Texts())
-	}
+	assertKept("width")
 	r.ToggleLeft()
 	settleNav(tt)
-	if !tt.HasText("Later") && !tt.HasText("arrived-Zoom") {
-		t.Fatalf("sidebar toggle lost the later section: y=%v texts=%q", r.scroll.Y(), tt.Texts())
-	}
+	assertKept("sidebar")
 }
 
 func TestNavCapAndPersistFile(t *testing.T) {

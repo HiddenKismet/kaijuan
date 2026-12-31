@@ -572,7 +572,7 @@ func (r *Reader) setZoom(z float32) {
 	if z > 3 {
 		z = 3
 	}
-	r.navHoldPlace()
+	r.navHoldZoom()
 	r.zoom.Set(z)
 	r.zoomHUD.Set(z < 0.995 || z > 1.005)
 	r.navReflow()

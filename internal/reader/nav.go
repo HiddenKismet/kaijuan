@@ -23,14 +23,15 @@ type navRecord struct {
 }
 
 type navState struct {
-	places   []navRecord
-	live     doc.Place
-	pending  *doc.Place
-	from     string
-	stepping bool
-	hold     bool
-	layoutW  float32
-	layoutZ  float32
+	places     []navRecord
+	live       doc.Place
+	pending    *doc.Place
+	from       string
+	stepping   bool
+	hold       bool
+	deferApply int
+	layoutW    float32
+	layoutZ    float32
 }
 
 func (r *Reader) loadNav() {
@@ -175,6 +176,10 @@ func (r *Reader) navBump() {
 }
 
 func (r *Reader) navLayout() {
+	if r.spots.deferApply > 0 {
+		r.spots.deferApply--
+		return
+	}
 	r.navApplyPending()
 	if r.spots.pending == nil && !r.spots.hold {
 		r.navRemember()
@@ -211,6 +216,11 @@ func (r *Reader) navHoldPlace() {
 	r.spots.hold = true
 }
 
+func (r *Reader) navHoldZoom() {
+	r.navHoldPlace()
+	r.spots.deferApply = 1
+}
+
 func (r *Reader) navReflow() {
 	if r.spots.pending == nil && r.path.Peek() != "" {
 		p := r.spots.live
@@ -219,9 +229,8 @@ func (r *Reader) navReflow() {
 		}
 		r.spots.pending = &p
 	}
-	r.spots.hold = false
 	if r.post != nil {
-		r.post(func() { r.navApplyPending() })
+		r.post(func() { r.navLayout() })
 	}
 }
 
@@ -337,6 +346,9 @@ func (r *Reader) jumpTo(anchor string) bool {
 		return false
 	}
 	r.navRemember()
+	r.spots.pending = nil
+	r.spots.hold = false
+	r.spots.deferApply = 0
 	fromY := r.scroll.Y()
 	from := r.capturePlace()
 	r.history.SetScroll(fromY)
