@@ -85,6 +85,7 @@ type Reader struct {
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
 	folded     map[string]bool
+	edit       *editSession
 }
 
 type Options struct {
@@ -157,6 +158,7 @@ func New(o Options) *Reader {
 		expanded:  map[string]bool{},
 	}
 	r.found = r.newHighlight()
+	r.initEdit()
 	if o.Path != "" {
 		r.Open(o.Path, false)
 	} else if o.Persist {
@@ -176,6 +178,7 @@ func New(o Options) *Reader {
 	} else {
 		r.showWelcome()
 	}
+	r.offerDrafts()
 	return r
 }
 
@@ -192,6 +195,7 @@ func (r *Reader) RecentFiles() []string {
 
 func (r *Reader) Close() {
 	r.closed = true
+	r.closeEdit()
 	r.save()
 }
 
@@ -202,6 +206,7 @@ func (r *Reader) Attach(win *mygo.Window, post func(func())) {
 	}
 	_ = win.SetIcon(brand.IconPNG)
 	r.applyChrome()
+	r.armEditClose()
 }
 
 func (r *Reader) showWelcome() {
@@ -238,6 +243,9 @@ func (r *Reader) toggleDir(path string) {
 }
 
 func (r *Reader) emptyWelcome() bool {
+	if r.editHoldsDoc() {
+		return false
+	}
 	return r.path.Get() == "" && r.source.Get() == ""
 }
 
@@ -262,6 +270,9 @@ func (r *Reader) setSource(src string) {
 }
 
 func (r *Reader) Open(path string, keepScroll bool) {
+	if r.holdEditLeave(leaveOpen, path, keepScroll, "", func() { r.Open(path, keepScroll) }) {
+		return
+	}
 	path = filepath.Clean(path)
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
@@ -332,6 +343,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	} else if r.anchor.Peek() == "" {
 		r.scroll.ScrollTo(0, 0)
 	}
+	r.editOpened()
 	r.retitle()
 }
 
@@ -361,6 +373,10 @@ func (r *Reader) OpenFolder(dir string) {
 }
 
 func (r *Reader) Reload(keepScroll bool) {
+	if r.editDirty() {
+		r.editReloaded()
+		return
+	}
 	r.rebuildFiles()
 	p := r.path.Peek()
 	if p == "" {
@@ -472,6 +488,9 @@ func (r *Reader) OpenFolderDialog() {
 }
 
 func (r *Reader) OpenFind() {
+	if r.editFind() {
+		return
+	}
 	r.finding.Set(true)
 	if r.findInput != nil {
 		r.findInput.Focus()
@@ -565,6 +584,9 @@ func (r *Reader) setZoom(z float32) {
 func (r *Reader) ToggleHelp() { r.help.Set(!r.help.Peek()) }
 
 func (r *Reader) Back() {
+	if r.holdEditLeave(leaveBack, "", false, "", r.Back) {
+		return
+	}
 	if !r.history.CanBack() {
 		return
 	}
@@ -572,6 +594,9 @@ func (r *Reader) Back() {
 }
 
 func (r *Reader) Forward() {
+	if r.holdEditLeave(leaveForward, "", false, "", r.Forward) {
+		return
+	}
 	if !r.history.CanForward() {
 		return
 	}
@@ -598,6 +623,9 @@ func (r *Reader) Follow(href string) bool {
 	case doc.KindAnchor, doc.KindExternal:
 		return false
 	case doc.KindLocalDoc:
+		if r.holdEditLeave(leaveFollow, link.Path, false, href, func() { r.Follow(href) }) {
+			return true
+		}
 		before := r.path.Peek()
 		r.anchor.Set(link.Anchor)
 		r.Open(link.Path, false)
@@ -653,6 +681,9 @@ func (r *Reader) save() {
 }
 
 func (r *Reader) retitle() {
+	if r.applyEditTitle() {
+		return
+	}
 	if r.win == nil {
 		return
 	}

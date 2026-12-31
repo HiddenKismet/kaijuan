@@ -61,7 +61,7 @@ func (r *Reader) commands() []Command {
 	for _, m := range commandTable() {
 		out = append(out, Command{ID: m.ID, Label: m.Label, Shortcut: m.Shortcut, Mods: m.Mods, Key: m.Key, Run: run[m.ID]})
 	}
-	return out
+	return append(out, r.editCommands()...)
 }
 
 func (r *Reader) bindShortcuts() {

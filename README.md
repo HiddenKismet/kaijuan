@@ -47,7 +47,7 @@
 
 ## 限制
 
-- 只读，不能编辑。
+- 默认只读。按 Ctrl+E 编辑源码，详见 `docs/features/editor.md`。
 - 打开 `http`、`https`、`mailto` 和 Markdown 链接。其它协议、UNC 路径和本地可执行文件会被拒绝。
 - 远程图片有超时、体积和像素上限。失败时显示替代文字。
 - 公式使用内嵌的 Latin Modern Math。`\text{}` 中的汉字依赖本机微软雅黑或宋体。

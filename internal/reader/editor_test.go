@@ -1,0 +1,497 @@
+package reader
+
+import (
+	"bytes"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	_ "github.com/egoist/mygo/locales/zh-Hans"
+	"github.com/egoist/mygo/ui"
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/transform"
+)
+
+func TestEditorReadOnlyUntilToggle(t *testing.T) {
+	r, tt, path := openEditorDoc(t, "# 只读\n\n正文\n")
+	if r.Mode() != ModeRead {
+		t.Fatalf("mode %s", r.Mode())
+	}
+	tt.Type("改")
+	if r.source.Peek() != "# 只读\n\n正文\n" {
+		t.Fatalf("read mode edited: %q", r.source.Peek())
+	}
+	enterEdit(t, tt)
+	if r.Mode() != ModeEdit {
+		t.Fatalf("mode %s", r.Mode())
+	}
+	if r.EditorState() == nil {
+		t.Fatal("editor state missing")
+	}
+	tt.Type("改")
+	if !r.Dirty() {
+		t.Fatal("edit not dirty")
+	}
+	if !strings.Contains(r.currentEditSource(), "改") {
+		t.Fatalf("typed text missing: %q", r.currentEditSource())
+	}
+	if !tt.HasText("未保存") {
+		t.Fatalf("dirty marker missing: %q", tt.Texts())
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "# 只读\n\n正文\n" {
+		t.Fatalf("disk changed before save: %q %v", got, err)
+	}
+}
+
+func TestEditorSourceViewStaysReadOnly(t *testing.T) {
+	r, tt, _ := openEditorDoc(t, "# 源码\n\n一段\n")
+	tt.Key(ui.Cmd, ui.KeySlash)
+	tt.Frame()
+	if r.Mode() != ModeSource {
+		t.Fatalf("mode %s", r.Mode())
+	}
+	tt.Type("x")
+	if r.Dirty() || r.currentEditSource() != "# 源码\n\n一段\n" {
+		t.Fatalf("source view edited: dirty=%v src=%q", r.Dirty(), r.currentEditSource())
+	}
+	tt.Key(ui.Cmd, ui.KeySlash)
+	tt.Frame()
+	if r.Mode() != ModeRead {
+		t.Fatalf("back to read: %s", r.Mode())
+	}
+}
+
+func TestEditorCaretFollowsReadingSection(t *testing.T) {
+	src := "# 第一章\n\n上文\n\n# 第二章\n\n下文\n"
+	r, tt, _ := openEditorDoc(t, src)
+	r.section.Set("第二章")
+	enterEdit(t, tt)
+	st := r.EditorState()
+	if st == nil || st.Buffer == nil {
+		t.Fatal("editor missing")
+	}
+	line := st.Buffer.Pos(st.Selection().Head).Line
+	if line < 4 {
+		t.Fatalf("caret line %d, want the second heading", line)
+	}
+}
+
+func TestEditorUndoClipboardIMEAndFind(t *testing.T) {
+	r, tt, _ := openEditorDoc(t, "hello\n")
+	enterEdit(t, tt)
+	tt.Type("A")
+	if !strings.Contains(r.currentEditSource(), "A") {
+		t.Fatalf("type failed: %q", r.currentEditSource())
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Frame()
+	if strings.Contains(r.currentEditSource(), "A") {
+		t.Fatalf("undo failed: %q", r.currentEditSource())
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() == "" {
+		t.Fatal("copy empty")
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(ui.Cmd, ui.KeyV)
+	tt.Frame()
+	if strings.Count(r.currentEditSource(), "hello") < 2 {
+		t.Fatalf("paste failed: %q clip=%q", r.currentEditSource(), tt.Clipboard())
+	}
+	tt.Compose("ni", 2)
+	tt.Type("你")
+	if !strings.Contains(r.currentEditSource(), "你") {
+		t.Fatalf("ime failed: %q", r.currentEditSource())
+	}
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+	if r.finding.Peek() {
+		t.Fatal("reader find opened while editing")
+	}
+	if !tt.HasText("查找") {
+		t.Fatalf("editor find missing: %q", tt.Texts())
+	}
+}
+
+func TestEditorSaveKeepsCRLFAndAsksBeforeLeave(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	b := filepath.Join(dir, "b.md")
+	if err := os.WriteFile(a, []byte("# A\r\n\r\nbody\r\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# B\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	enterEdit(t, tt)
+	tt.Type("!")
+	r.Open(b, false)
+	tt.Frame()
+	if !tt.HasText("保存修改？") {
+		t.Fatalf("leave prompt missing: %q", tt.Texts())
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatal(err)
+	}
+	if !samePath(r.path.Peek(), a) {
+		t.Fatalf("cancel left the file: %q", r.path.Peek())
+	}
+	r.Save()
+	got, err := os.ReadFile(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(got, []byte("\r\n")) || bytes.Contains(bytes.ReplaceAll(got, []byte("\r\n"), nil), []byte("\n")) {
+		t.Fatalf("line endings changed: %q", got)
+	}
+	info, err := os.Stat(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o640 {
+		t.Fatalf("perm %o", info.Mode().Perm())
+	}
+	if r.Dirty() {
+		t.Fatal("still dirty after save")
+	}
+	r.Open(b, false)
+	tt.Frame()
+	if !samePath(r.path.Peek(), b) {
+		t.Fatalf("clean open blocked: %q", r.path.Peek())
+	}
+}
+
+func TestEditorDiscardLeaveAndDropPrompt(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	b := filepath.Join(dir, "b.md")
+	if err := os.WriteFile(a, []byte("# A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# Dropped\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	enterEdit(t, tt)
+	tt.Type("x")
+	if !tt.DropFiles(ui.Point{X: 500, Y: 300}, b) {
+		t.Fatal("drop rejected")
+	}
+	tt.Frame()
+	if !tt.HasText("保存修改？") {
+		t.Fatalf("drop prompt missing: %q", tt.Texts())
+	}
+	if err := tt.Click("不保存"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !samePath(r.path.Peek(), b) || !tt.HasText("Dropped") {
+		t.Fatalf("discard drop failed: path=%q texts=%q", r.path.Peek(), tt.Texts())
+	}
+	got, err := os.ReadFile(a)
+	if err != nil || string(got) != "# A\n" {
+		t.Fatalf("discard wrote disk: %q %v", got, err)
+	}
+}
+
+func TestEditorCloseAndBackAskWhenDirty(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.md")
+	b := filepath.Join(dir, "b.md")
+	if err := os.WriteFile(a, []byte("# A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("# B\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	r := New(Options{Path: a, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.Open(b, false)
+	tt.Frame()
+	enterEdit(t, tt)
+	tt.Type("z")
+	r.Back()
+	tt.Frame()
+	if !tt.HasText("保存修改？") {
+		t.Fatalf("back prompt missing: %q", tt.Texts())
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatal(err)
+	}
+	if r.RequestClose() {
+		t.Fatal("close allowed while dirty")
+	}
+	tt.Frame()
+	if !tt.HasText("保存修改？") {
+		t.Fatalf("close prompt missing: %q", tt.Texts())
+	}
+}
+
+func TestEditorConflictKeepsDirtyBuffer(t *testing.T) {
+	r, tt, path := openEditorDoc(t, "# 原文\n")
+	enterEdit(t, tt)
+	tt.Type("改")
+	if err := os.WriteFile(path, []byte("# 外部\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("文件已更改") {
+		t.Fatalf("conflict missing: %q err=%q", tt.Texts(), r.errText.Peek())
+	}
+	if r.SaveTo(path) {
+		t.Fatal("save overwrote external change")
+	}
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "# 外部\n" {
+		t.Fatalf("disk overwritten: %q %v", got, err)
+	}
+	if err := tt.Click("比较"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("我的修改") || !tt.HasText("磁盘版本") {
+		t.Fatalf("compare missing: %q", tt.Texts())
+	}
+	if err := tt.Click("使用磁盘版本"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if r.Dirty() || !strings.Contains(r.source.Peek(), "外部") {
+		t.Fatalf("disk version not loaded: dirty=%v src=%q", r.Dirty(), r.source.Peek())
+	}
+}
+
+func TestEditorOwnSaveDoesNotConflict(t *testing.T) {
+	r, tt, path := openEditorDoc(t, "# 自己\n")
+	enterEdit(t, tt)
+	tt.Type("写")
+	if !r.SaveTo(path) {
+		t.Fatalf("save failed: %q", r.errText.Peek())
+	}
+	tt.Advance(500 * time.Millisecond)
+	tt.Frame()
+	if tt.HasText("文件已更改") {
+		t.Fatalf("own write raised conflict: %q", tt.Texts())
+	}
+}
+
+func TestEditorRefusesGB18030Loss(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "gb.md")
+	raw, _, err := transform.Bytes(simplifiedchinese.GB18030.NewEncoder(), []byte("你好\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	r := New(Options{Path: path, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	enterEdit(t, tt)
+	st := r.EditorState()
+	st.Buffer.Set("你好世界\n")
+	tt.Frame()
+	if !r.SaveTo(path) {
+		t.Fatalf("gb18030 save failed: %q", r.errText.Peek())
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if utf8.Valid(got) {
+		t.Fatalf("saved as utf-8: %q", got)
+	}
+	back, _, err := transform.Bytes(simplifiedchinese.GB18030.NewDecoder(), got)
+	if err != nil || string(back) != "你好世界\n" {
+		t.Fatalf("gb18030 roundtrip %q %v", back, err)
+	}
+}
+
+func TestEditorDraftRecoveryAndAutosavePref(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("MDREADER_CONFIG", cfg)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "draft.md")
+	if err := os.WriteFile(path, []byte("# 草稿\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: path, Persist: true})
+	tt := ui.NewTester(r.View, 1100, 760)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if r.Autosave() {
+		t.Fatal("autosave on by default")
+	}
+	enterEdit(t, tt)
+	tt.Type("稿")
+	r.Close()
+	tt.Close()
+
+	restored := New(Options{Persist: true})
+	t.Cleanup(restored.Close)
+	rt := ui.NewTester(restored.View, 1100, 760)
+	t.Cleanup(rt.Close)
+	rt.SetLocale("zh-Hans")
+	rt.Frame()
+	if !rt.HasText("恢复未保存的草稿") {
+		t.Fatalf("recover missing: %q", rt.Texts())
+	}
+	if err := rt.Click("恢复"); err != nil {
+		t.Fatal(err)
+	}
+	rt.Frame()
+	if restored.Mode() != ModeEdit || !strings.Contains(restored.currentEditSource(), "稿") {
+		t.Fatalf("draft not restored: mode=%s src=%q", restored.Mode(), restored.currentEditSource())
+	}
+
+	r2, tt2, path2 := openEditorDoc(t, "# 自动\n")
+	r2.ToggleAutosave()
+	if !r2.Autosave() {
+		t.Fatal("autosave toggle failed")
+	}
+	enterEdit(t, tt2)
+	tt2.Type("存")
+	tt2.Frame()
+	got, err := os.ReadFile(path2)
+	if err != nil || !strings.Contains(string(got), "存") {
+		t.Fatalf("autosave missed: %q %v dirty=%v", got, err, r2.Dirty())
+	}
+}
+
+func TestEditorSplitPreviewAndScreenshot(t *testing.T) {
+	r, tt, _ := openEditorDoc(t, "# 预览标题\n\n一段文字\n")
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyV)
+	tt.Frame()
+	if r.Mode() != ModeSplit {
+		t.Fatalf("mode %s", r.Mode())
+	}
+	enterEditKeep(t, tt)
+	tt.Type("新")
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if !tt.HasText("预览标题") {
+		t.Fatalf("preview missing: %q", tt.Texts())
+	}
+	if !strings.Contains(r.source.Peek(), "新") {
+		t.Fatalf("preview source stale: %q", r.source.Peek())
+	}
+	if err := os.MkdirAll("/opt/cursor/artifacts", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create("/opt/cursor/artifacts/editor-split.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, tt.Image()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEditorNewFileAndSeam(t *testing.T) {
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	r := New(Options{Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyN)
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
+	if r.Mode() != ModeEdit || !tt.HasText("未命名") {
+		t.Fatalf("new file: mode=%s texts=%q", r.Mode(), tt.Texts())
+	}
+	var ran bool
+	r.AddEditorCommand(Command{ID: "probe", Label: "探针", Run: func() { ran = true }})
+	found := false
+	for _, c := range r.ExportedCommands() {
+		if c.ID == "probe" {
+			found = true
+			c.Run()
+		}
+	}
+	if !found || !ran {
+		t.Fatal("editor command seam missing")
+	}
+	if r.EditorState() == nil {
+		t.Fatal("editor state seam missing")
+	}
+}
+
+func TestEditorSidebarShortcutWhileEditing(t *testing.T) {
+	r, tt, _ := openEditorDoc(t, "# 键位\n")
+	enterEdit(t, tt)
+	left := r.left.Peek()
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyL)
+	tt.Frame()
+	if r.left.Peek() == left && r.right.Peek() {
+		t.Fatal("Ctrl+Shift+L stayed inside the editor")
+	}
+	if r.left.Peek() || r.right.Peek() {
+		t.Fatalf("sidebar still open: left=%v right=%v", r.left.Peek(), r.right.Peek())
+	}
+}
+
+func openEditorDoc(t *testing.T, src string) (*Reader, *ui.Tester, string) {
+	t.Helper()
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	dir := t.TempDir()
+	path := filepath.Join(dir, "note.md")
+	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: path, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	return r, tt, path
+}
+
+func enterEdit(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	tt.Key(ui.Cmd, ui.KeyE)
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
+}
+
+func enterEditKeep(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
+}

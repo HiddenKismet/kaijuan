@@ -34,6 +34,9 @@ func (r *Reader) armWatch() {
 }
 
 func (r *Reader) checkDisk() {
+	if r.editBeforeDisk() {
+		return
+	}
 	path := r.path.Peek()
 	if path != "" {
 		if _, err := os.Stat(path); err != nil {

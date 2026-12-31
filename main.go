@@ -62,15 +62,19 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 		cmds[c.ID] = c
 	}
 	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "文件", Submenu: fileMenu(r, item(cmds["open"]), item(cmds["open-folder"]))},
+		{Label: "文件", Submenu: append([]*mygo.MenuItem{item(cmds["new"]), item(cmds["save"]), item(cmds["save-as"]), mygo.Separator()}, fileMenu(r, item(cmds["open"]), item(cmds["open-folder"]))...)},
 		{Label: "编辑", Submenu: []*mygo.MenuItem{
 			{Role: mygo.RoleCopy},
 			{Role: mygo.RoleSelectAll},
 			item(cmds["find"]),
+			item(cmds["edit"]),
 		}},
 		{Label: "查看", Submenu: []*mygo.MenuItem{
 			item(cmds["sidebar"]),
 			item(cmds["theme"]),
+			item(cmds["source"]),
+			item(cmds["split"]),
+			item(cmds["autosave"]),
 			mygo.Separator(),
 			item(cmds["zoom-in"]),
 			item(cmds["zoom-out"]),
