@@ -170,6 +170,71 @@ func TestFolderSearchGroupsHitsAndLandsOnMatch(t *testing.T) {
 	}
 }
 
+func TestFolderSearchKeepsFileTreeWidth(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "notes.md")
+	if err := os.WriteFile(p, []byte("# Notes\n\nbody\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	before, ok := tt.Find("Notes")
+	if !ok {
+		t.Fatalf("heading missing: %q", tt.Texts())
+	}
+	r.OpenFolderSearch()
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	after, ok := tt.Find("Notes")
+	if !ok {
+		t.Fatalf("heading missing after search: %q", tt.Texts())
+	}
+	if after.X != before.X {
+		t.Fatalf("folder search moved the document: x %.1f -> %.1f", before.X, after.X)
+	}
+}
+
+func TestFolderSearchSkipsCommentsAndLandsOnListedHit(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "a.md")
+	src := "<!-- needle -->\n\nfirst needle here\n\n<!-- needle -->\n\nsecond needle here\n"
+	if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{Path: p, Persist: false})
+	t.Cleanup(r.Close)
+	tt := ui.NewTester(r.View, 1100, 760)
+	t.Cleanup(tt.Close)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	r.OpenFolderSearch()
+	tt.Frame()
+	tt.Type("needle")
+	waitSearch(t, tt, r)
+	groups := r.search.groups.Peek()
+	if len(groups) != 1 || len(groups[0].Hits) != 2 {
+		t.Fatalf("comment hits listed: %#v status=%q", groups, r.search.status.Peek())
+	}
+	if err := tt.Click("first needle here"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 10; i++ {
+		tt.Frame()
+		tt.Advance(0)
+	}
+	if r.found.Count() != 2 {
+		t.Fatalf("find count %d, want 2 visible matches", r.found.Count())
+	}
+	if r.match.Peek() != 0 {
+		t.Fatalf("click landed on match %d, want the listed first visible hit", r.match.Peek())
+	}
+}
+
 func TestFolderSearchCancelsStaleQuery(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "a.md")

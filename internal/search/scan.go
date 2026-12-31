@@ -49,7 +49,7 @@ func Scan(root, query string, opt ScanOpt) ([]Group, bool) {
 		if err != nil {
 			continue
 		}
-		hits := hitsIn(d.Source, query, f, capN-n)
+		hits := hitsIn(visibleSource(d.Source), query, f, capN-n)
 		if len(hits) == 0 {
 			continue
 		}
@@ -106,6 +106,71 @@ func hitsIn(src, query string, f File, remain int) []Hit {
 		}
 	}
 	return hits
+}
+
+func visibleSource(src string) string {
+	var b strings.Builder
+	b.Grow(len(src))
+	inFence := false
+	fence := ""
+	lines := strings.Split(src, "\n")
+	inComment := false
+	for i, line := range lines {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		trim := strings.TrimSpace(line)
+		if !inComment && (strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~")) {
+			mark := "```"
+			if strings.HasPrefix(trim, "~~~") {
+				mark = "~~~"
+			}
+			if !inFence {
+				inFence = true
+				fence = mark
+			} else if strings.HasPrefix(trim, fence) {
+				inFence = false
+				fence = ""
+			}
+			b.WriteString(line)
+			continue
+		}
+		if inFence {
+			b.WriteString(line)
+			continue
+		}
+		b.WriteString(visibleLine(line, &inComment))
+	}
+	return b.String()
+}
+
+func visibleLine(line string, inComment *bool) string {
+	var b strings.Builder
+	inCode := false
+	for i := 0; i < len(line); {
+		if *inComment {
+			end := strings.Index(line[i:], "-->")
+			if end < 0 {
+				return b.String()
+			}
+			i += end + 3
+			*inComment = false
+			continue
+		}
+		if line[i] == '`' {
+			inCode = !inCode
+			b.WriteByte(line[i])
+			i++
+			continue
+		}
+		if !inCode && strings.HasPrefix(line[i:], "<!--") {
+			*inComment = true
+			continue
+		}
+		b.WriteByte(line[i])
+		i++
+	}
+	return b.String()
 }
 
 func previewLine(line string, at int) string {

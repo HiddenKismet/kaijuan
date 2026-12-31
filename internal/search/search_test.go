@@ -79,6 +79,34 @@ func TestRankFilesFindsNestedMarkdownAndPinyinName(t *testing.T) {
 	}
 }
 
+func TestRankFilesIgnoresParentFolderOutsideOpenRoot(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "zzvaultnamezz")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"alpha.md", "beta.md"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("# x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nested := filepath.Join(root, "notes")
+	if err := os.Mkdir(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nested, "gamma.md"), []byte("# g\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := ListMarkdown(root)
+	if got := RankFiles("zzvaultnamezz", files, nil); len(got) != 0 {
+		t.Fatalf("parent folder name listed files: %#v", got)
+	}
+	got := RankFiles("notes", files, nil)
+	if len(got) != 1 || got[0].File.Name != "gamma.md" {
+		t.Fatalf("relative folder should match: %#v", got)
+	}
+}
+
 func TestRankHeadingsFiltersByQuery(t *testing.T) {
 	heads := []Heading{
 		{Text: "文本", Anchor: "文本", Level: 2},
@@ -130,6 +158,36 @@ func TestScanGroupsHitsAndDecodesGB18030(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("gb18030 miss %#v", gb)
+	}
+}
+
+func TestScanSkipsHTMLComments(t *testing.T) {
+	dir := t.TempDir()
+	src := "<!-- needle -->\n\nfirst needle here\n\n<!-- needle -->\n\nsecond needle here\n"
+	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "only.md"), []byte("<!-- needle -->\nvisible\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	groups, _ := Scan(dir, "needle", ScanOpt{})
+	var hits []Hit
+	for _, g := range groups {
+		if strings.HasSuffix(g.Path, "only.md") {
+			t.Fatalf("comment-only file listed: %#v", g)
+		}
+		if strings.HasSuffix(g.Path, "a.md") {
+			hits = g.Hits
+		}
+	}
+	if len(hits) != 2 {
+		t.Fatalf("visible hits %#v", hits)
+	}
+	if hits[0].Occurrence != 0 || hits[1].Occurrence != 1 {
+		t.Fatalf("occurrence should follow visible hits: %#v", hits)
+	}
+	if hits[0].Preview != "first needle here" || hits[1].Preview != "second needle here" {
+		t.Fatalf("preview %#v", hits)
 	}
 }
 

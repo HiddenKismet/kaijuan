@@ -480,7 +480,7 @@ func (r *Reader) quickRow(it quickItem) {
 }
 
 func (r *Reader) searchFolderPane() {
-	ui.Column().Style(s.Width(240), s.MinHeight(0), s.Grow(1), s.Dynamic(func() s.Attr {
+	ui.Column().Style(s.Width(240), s.MinHeight(0), s.Dynamic(func() s.Attr {
 		return s.Background(theme.Of(theme.Parse(r.theme.Get())).Sidebar)
 	})).Children(func() {
 		ui.Row().Style(s.Padding(8, 10), s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {

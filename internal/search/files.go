@@ -179,7 +179,7 @@ func recentFirst(files []File, recent []string, byPath map[string]File) []Ranked
 
 func fileScore(query string, f File) (int, bool) {
 	best, ok := 0, false
-	for _, text := range []string{f.Name, f.Rel, f.Path} {
+	for _, text := range []string{f.Name, f.Rel} {
 		if score, hit := Fuzzy(query, text); hit && (!ok || score > best) {
 			best, ok = score, true
 		}
