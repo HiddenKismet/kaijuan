@@ -59,17 +59,28 @@ func TestFileHandedOverAtLaunchShowsItsStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := New(Options{})
-	t.Cleanup(r.Close)
-	r.openSecondInstance([]string{demo}, "")
-	tt := ui.NewTester(r.View, 1280, 840)
-	t.Cleanup(tt.Close)
-	r.flushSecondInstance()
-	settle(tt)
-	if !samePath(r.path.Peek(), demo) {
-		t.Fatalf("open file = %q, want %q", r.path.Peek(), demo)
-	}
-	if y := r.viewY(); y > 1 {
-		t.Fatalf("page opened scrolled to %v, want its start", y)
+	for name, open := range map[string]func(*Reader){
+		"queued": func(r *Reader) { r.flushSecondInstance() },
+		// macOS may run it before the first page is laid out.
+		"before layout": func(r *Reader) { r.applySecondInstance([]string{demo}, "") },
+	} {
+		r := New(Options{})
+		t.Cleanup(r.Close)
+		if name == "queued" {
+			r.openSecondInstance([]string{demo}, "")
+		}
+		tt := ui.NewTester(r.View, 1280, 840)
+		t.Cleanup(tt.Close)
+		open(r)
+		if y := r.viewY(); y > 1 {
+			t.Errorf("%s: page starts scrolled to %v", name, y)
+		}
+		settle(tt)
+		if !samePath(r.path.Peek(), demo) {
+			t.Errorf("%s: open file = %q, want %q", name, r.path.Peek(), demo)
+		}
+		if y := r.viewY(); y > 1 {
+			t.Errorf("%s: page opened scrolled to %v, want its start", name, y)
+		}
 	}
 }

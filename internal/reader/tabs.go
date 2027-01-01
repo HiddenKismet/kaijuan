@@ -622,8 +622,7 @@ func (r *Reader) flushSecondInstance() {
 	pending := r.tabs.pending
 	r.tabs.pending = nil
 	r.tabs.pendingMu.Unlock()
-	// The view may be up already. Opening a file outside its turn lays the
-	// page out halfway, and leaves it scrolled to the end.
+	// The view may be up already, and changes to it wait for its turn.
 	for _, p := range pending {
 		r.openSecondInstance(p.args, p.wd)
 	}
