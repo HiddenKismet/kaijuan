@@ -274,6 +274,11 @@ func (r *Reader) setSource(src string) {
 }
 
 func (r *Reader) Open(path string, keepScroll bool) {
+	if r.tabs != nil && r.tabs.wantNew && !r.tabs.switching && r.tabIndex(cleanPath(path)) == r.tabs.i {
+		// The file is on screen, in the tab it would be given.
+		r.tabs.wantNew = false
+		return
+	}
 	if r.holdEditLeave(leaveOpen, path, keepScroll, "", func() { r.Open(path, keepScroll) }) {
 		return
 	}
@@ -294,6 +299,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		if r.path.Peek() == "" && r.source.Peek() == "" {
 			r.setSource("# 无法打开文件\n\n只能打开 Markdown 文件。\n")
 		}
+		r.resumeEdit()
 		return
 	}
 	d, err := doc.Load(path)
@@ -302,6 +308,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 		if r.path.Peek() == "" && r.source.Peek() == "" {
 			r.setSource("# 无法打开文件\n\n" + err.Error() + "\n")
 		}
+		r.resumeEdit()
 		return
 	}
 	same := r.path.Peek() != "" && samePath(path, r.path.Peek())

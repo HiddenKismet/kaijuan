@@ -158,6 +158,15 @@ func (r *Reader) leaveEditMode() {
 	r.bumpPane()
 }
 
+// resumeEdit goes back to the mode the reader chose when leaving the document
+// came to nothing.
+func (r *Reader) resumeEdit() {
+	if r.edit == nil || r.path.Peek() == "" || r.edit.phase != phaseShow || r.edit.mode == r.edit.prefer {
+		return
+	}
+	r.setMode(r.edit.prefer)
+}
+
 func (r *Reader) editOpened() {
 	if r.edit == nil {
 		return
