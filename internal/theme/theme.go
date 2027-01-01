@@ -87,7 +87,7 @@ func makeLight() Spec {
 	hover := style.RGBA(0, 0, 0, 0.05)
 	selected := style.Hex("#eef3fe")
 	selectedText := style.Hex("#2c58c9")
-	codeBg := style.Hex("#fafbfc")
+	codeBg := style.Hex("#f7f7f9")
 	codeBorder := style.Hex("#e6e6ea")
 	quoteBg := style.Hex("#f7f7f9")
 	quoteText := style.Hex("#57575b")
@@ -193,6 +193,7 @@ func applyMarkdown(md *mdview.Theme, text, heading, muted, link, page, codeBg, c
 	md.Muted = muted
 	md.Link = link
 	md.Strong = heading
+	md.StrongWeight = style.Bold
 	md.Code = text
 	md.CodeSize = 0.875
 	md.InlineCodeSize = 0.875
@@ -213,7 +214,9 @@ func applyMarkdown(md *mdview.Theme, text, heading, muted, link, page, codeBg, c
 	md.Autospace = Autospace
 	md.LinkWeight = 0
 	sizes := [6]float32{2.05, 1.42, 1.15, 1, 1, 1}
-	weights := [6]style.Weight{700, 650, 600, 600, 600, 600}
+	// Most CJK faces have a bold and nothing between it and regular, where a
+	// lighter weight falls back to regular beside bold Latin.
+	weights := [6]style.Weight{700, 700, 700, 700, 700, 700}
 	lines := [6]float32{1.25, 1.3, 1.4, 1.5, 1.5, 1.5}
 	tops := [6]float32{2.2, 2.2, 1.7, 1.4, 1.4, 1.4}
 	bots := [6]float32{0.6, 0.7, 0.5, 0.4, 0.4, 0.4}

@@ -241,6 +241,8 @@ func (r *Reader) themeSwitch() {
 			m.Item("浅色主题").Checked(pref == themePrefLight).OnClick(func() { r.setThemePref(themePrefLight) })
 			m.Item("深色主题").Checked(pref == themePrefDark).OnClick(func() { r.setThemePref(themePrefDark) })
 			m.Item("跟随系统").Checked(pref == themePrefSystem).OnClick(func() { r.setThemePref(themePrefSystem) })
+			m.Separator()
+			m.Item("正文铺满窗口").Checked(r.look != nil && r.look.wide.Peek()).OnClick(r.ToggleFullWidth)
 		}).
 		Label("主题").
 		Tooltip("主题").
@@ -477,7 +479,7 @@ func (r *Reader) visibleHeads() []mdview.Heading {
 }
 
 func (r *Reader) syncOutline() {
-	if r.md == nil {
+	if r.md == nil || r.liveEditor() {
 		return
 	}
 	heads := r.md.Headings()
@@ -744,12 +746,21 @@ func (r *Reader) documentPane() {
 		AutoFocus(ui.FocusOptions{PreventScroll: true}).
 		ContextMenu(func(m *ui.Menu) { m.EditItems(); m.Separator(); r.fillDocMenu(m, r.docSelection()) })
 	r.docView = sv
+	c, size := ui.Current(), sv.Size()
 	sv.Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Dynamic(func() s.Attr {
 			pad := documentPad()
 			return s.Padding(pad, pad, 96, pad)
 		})).Children(func() {
-			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
+				pane := r.paneWidth(size.Get().Width)
+				if pane <= 0 {
+					return s.Of()
+				}
+				_ = r.theme.Get()
+				_, width, _ := r.pageColumn(c, pane, r.zoomSeen(), r.wideWanted())
+				return s.MaxWidth(width)
+			})).Children(func() {
 				ui.Show(func() bool { return r.path.Get() == "" && r.source.Get() == "" }, func() {
 					_ = r.recent.Get()
 					r.md = nil
@@ -791,6 +802,13 @@ func (r *Reader) documentPane() {
 					r.trackSection()
 					r.navLayout()
 				})
+				// A place carried over from the other view waits for the
+				// headings to be laid out, not for the reader to scroll.
+				ui.Effect(func() {
+					if size.Get().Width > 0 && r.spots.pending != nil {
+						r.navLayout()
+					}
+				})
 				ui.Watch(r.query.Get, func(string, string) {
 					r.match.Set(0)
 				})
@@ -814,15 +832,11 @@ func (r *Reader) trackSection() {
 	}
 	cur := heads[0].Anchor
 	limit := float32(96)
-	if max := r.scroll.MaxY(); max > 0 && r.scroll.Y() >= max-2 {
+	if r.viewAtEnd() {
 		limit = 1e5
 	}
 	for _, h := range heads {
-		el, ok := r.headBox[h.Index]
-		if !ok || !el.Valid() {
-			continue
-		}
-		if el.Bounds().Y <= limit {
+		if at, ok := r.headTop(h); ok && at <= limit {
 			cur = h.Anchor
 		}
 	}

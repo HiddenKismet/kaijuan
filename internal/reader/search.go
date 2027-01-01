@@ -224,9 +224,7 @@ func (r *Reader) acceptQuick() {
 func (r *Reader) openQuickItem(it quickItem) {
 	r.closeQuick()
 	if it.Kind == "heading" {
-		if r.md != nil {
-			r.md.ScrollToAnchor(it.Anchor)
-		}
+		r.showAnchor(it.Anchor)
 		return
 	}
 	if it.Path != "" {

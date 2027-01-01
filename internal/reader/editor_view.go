@@ -32,46 +32,76 @@ func (r *Reader) editPane() bool {
 		return false
 	}
 	r.ensureEditor()
+	c := ui.Current()
+	r.edit.ctx = c
+	r.edit.layer = ui.Element{}
 	spec := theme.Of(theme.Parse(r.theme.Get()))
 	zoom := r.zoom.Get()
 	if zoom <= 0 {
 		zoom = 1
 	}
+	_ = r.appearanceTick()
 	r.applyEditorMode(spec, zoom)
-	r.editorColumn(spec, zoom)
+	r.editorColumn(c, spec, zoom)
 	return true
 }
 
-func (r *Reader) editorColumn(spec theme.Spec, zoom float32) {
-	if r.edit.mode == ModeEdit {
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Background(spec.Page), s.Dynamic(func() s.Attr {
-			pad := documentPad()
-			// The editor keeps its own inset. Pull the column left so the
-			// text starts where the read-only page starts.
-			side := pad - 32
-			if side < 8 {
-				side = 8
-			}
-			return s.Padding(pad, side, 0, side)
-		})).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-				el := editor.View(r.edit.st).Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1))
-				if r.edit.focusEdit {
-					el.AutoFocus()
-					r.edit.focusEdit = false
-				}
-				r.edit.edView = el
-			})
-		})
-		return
+func (r *Reader) editorColumn(c *ui.Context, spec theme.Spec, zoom float32) {
+	st := r.edit.st
+	prose := r.edit.mode == ModeEdit
+	col := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Background(spec.Page))
+	if prose {
+		// The editor fills the pane, margins and all, so that the wheel and
+		// clicks beside the text reach it. What it has no style for is
+		// painted around its text.
+		col.Draw(r.paintLiveUnder).DrawOver(r.paintLiveOver)
+		r.edit.layer = col
 	}
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Background(spec.Page)).Children(func() {
-		el := editor.View(r.edit.st).Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1))
+	col.Children(func() {
+		el := editor.View(st).Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1))
 		if r.edit.focusEdit {
 			el.AutoFocus()
 			r.edit.focusEdit = false
 		}
 		r.edit.edView = el
+	})
+	if !prose {
+		return
+	}
+	// The editor keeps the elements of keyed blocks from its last mount,
+	// where they are gone: all are made again for this one.
+	st.SetBlocks(nil)
+	if r.edit.live != nil {
+		r.edit.live.ready = false
+	}
+	r.syncLivePreview(spec, zoom)
+	size := col.Size()
+	ui.Effect(func() {
+		pane := r.paneWidth(size.Get().Width)
+		wide := r.wideWanted()
+		if pane <= 0 {
+			return
+		}
+		side, width, cols := r.pageColumn(c, pane, zoom, wide)
+		if st.GutterPadding == side && st.WrapColumn == cols {
+			return
+		}
+		st.GutterPadding, st.WrapColumn, r.edit.pageW = side, cols, width
+		st.Refresh()
+		r.repaintLive()
+	})
+	ui.Effect(func() {
+		_, _ = st.Cursor(), st.Composing()
+		r.resyncLive()
+	})
+	ui.Effect(func() {
+		_, _ = st.ScrollY(), r.heads.Get()
+		if st.ViewportHeight() <= 0 {
+			return
+		}
+		col.Repaint()
+		r.trackSection()
+		r.navLayout()
 	})
 }
 

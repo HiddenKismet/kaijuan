@@ -375,6 +375,12 @@ func (r *Reader) exportPageWidth() float32 {
 	if r.right.Peek() && win >= 960 {
 		w -= 261
 	}
+	pad := float32(exportPad)
+	if w < 800 {
+		pad = exportPadNarrow
+	}
+	wide := r.look != nil && r.look.wide.Peek()
+	w = pageWidth(w, pad, exportZoom(r.zoom.Peek()), wide) + 2*pad
 	if w < exportMinWidth {
 		w = exportMinWidth
 	}

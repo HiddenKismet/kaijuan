@@ -23,6 +23,7 @@ type appearanceFile struct {
 	AlwaysOnTop        bool   `json:"alwaysOnTop,omitempty"`
 	WrapCode           bool   `json:"wrapCode,omitempty"`
 	PreserveLineBreaks bool   `json:"preserveLineBreaks,omitempty"`
+	FullWidth          bool   `json:"fullWidth,omitempty"`
 }
 
 type appearance struct {
@@ -30,6 +31,7 @@ type appearance struct {
 	onTop      *ui.Signal[bool]
 	wrap       *ui.Signal[bool]
 	breaks     *ui.Signal[bool]
+	wide       *ui.Signal[bool]
 	full       *ui.Signal[bool]
 	tick       *ui.Signal[int]
 	ready      bool
@@ -107,6 +109,7 @@ func (r *Reader) loadAppearance(savedTheme string) {
 		onTop:  ui.NewSignal(ok && file.AlwaysOnTop),
 		wrap:   ui.NewSignal(ok && file.WrapCode),
 		breaks: ui.NewSignal(ok && file.PreserveLineBreaks),
+		wide:   ui.NewSignal(ok && file.FullWidth),
 		full:   ui.NewSignal(false),
 		tick:   ui.NewSignal(0),
 	}
@@ -122,6 +125,7 @@ func (r *Reader) saveAppearance() {
 		AlwaysOnTop:        r.look.onTop.Peek(),
 		WrapCode:           r.look.wrap.Peek(),
 		PreserveLineBreaks: r.look.breaks.Peek(),
+		FullWidth:          r.look.wide.Peek(),
 	})
 }
 
@@ -164,7 +168,7 @@ func (r *Reader) applyResolvedTheme() {
 	if r.theme.Peek() != next {
 		y := float32(0)
 		if r.scroll != nil {
-			y = r.scroll.Y()
+			y = r.viewY()
 		}
 		r.theme.Set(next)
 		r.gen.Update(func(n int) int { return n + 1 })
@@ -284,6 +288,7 @@ func (r *Reader) watchAppearance() {
 	_ = r.look.full.Get()
 	_ = r.look.wrap.Get()
 	_ = r.look.breaks.Get()
+	_ = r.look.wide.Get()
 	_ = r.look.onTop.Get()
 }
 
@@ -363,7 +368,7 @@ func (r *Reader) ToggleWrapCode() {
 	}
 	y := float32(0)
 	if r.scroll != nil {
-		y = r.scroll.Y()
+		y = r.viewY()
 	}
 	r.look.wrap.Set(!r.look.wrap.Peek())
 	r.gen.Update(func(n int) int { return n + 1 })
@@ -383,7 +388,7 @@ func (r *Reader) TogglePreserveLineBreaks() {
 	}
 	y := float32(0)
 	if r.scroll != nil {
-		y = r.scroll.Y()
+		y = r.viewY()
 	}
 	r.look.breaks.Set(!r.look.breaks.Peek())
 	r.gen.Update(func(n int) int { return n + 1 })
@@ -397,6 +402,24 @@ func (r *Reader) TogglePreserveLineBreaks() {
 	}
 }
 
+func (r *Reader) appearancePeek() int {
+	if r.look == nil || r.look.tick == nil {
+		return 0
+	}
+	return r.look.tick.Peek()
+}
+
+// ToggleFullWidth switches the page between its reading width and the whole
+// pane.
+func (r *Reader) ToggleFullWidth() {
+	if r.look == nil {
+		r.loadAppearance(r.theme.Peek())
+	}
+	r.look.wide.Set(!r.look.wide.Peek())
+	r.saveAppearance()
+	r.refreshAppearanceMenu()
+}
+
 func appearanceCommands() []commandMeta {
 	return []commandMeta{
 		{ID: "theme-light", Label: "浅色主题", Shortcut: "", Mods: 0, Key: 0},
@@ -406,6 +429,7 @@ func appearanceCommands() []commandMeta {
 		{ID: "fullscreen", Label: "全屏", Shortcut: "F11", Mods: 0, Key: ui.KeyF11},
 		{ID: "wrap-code", Label: "代码自动换行", Shortcut: "Alt+Z", Mods: ui.Alt, Key: ui.KeyZ},
 		{ID: "preserve-breaks", Label: "保留段内换行", Shortcut: "Alt+Shift+Z", Mods: ui.Alt | ui.Shift, Key: ui.KeyZ},
+		{ID: "full-width", Label: "正文铺满窗口", Shortcut: "", Mods: 0, Key: 0},
 	}
 }
 
@@ -417,6 +441,7 @@ func (r *Reader) addAppearanceRuns(run map[string]func()) {
 	run["fullscreen"] = r.ToggleFullscreen
 	run["wrap-code"] = r.ToggleWrapCode
 	run["preserve-breaks"] = r.TogglePreserveLineBreaks
+	run["full-width"] = r.ToggleFullWidth
 }
 
 func (r *Reader) fillAppearanceMenu(m *ui.Menu) {
@@ -439,6 +464,7 @@ func (r *Reader) fillAppearanceMenu(m *ui.Menu) {
 	item("fullscreen", r.look.full.Peek())
 	item("wrap-code", r.look.wrap.Peek())
 	item("preserve-breaks", r.look.breaks.Peek())
+	item("full-width", r.look.wide.Peek())
 }
 
 func AppearanceNativeItems(r *Reader, item func(Command) *mygo.MenuItem) []*mygo.MenuItem {
@@ -453,13 +479,14 @@ func AppearanceNativeItems(r *Reader, item func(Command) *mygo.MenuItem) []*mygo
 		return it
 	}
 	pref := themePrefLight
-	onTop, full, wrap, breaks := false, false, false, false
+	onTop, full, wrap, breaks, wide := false, false, false, false, false
 	if r.look != nil {
 		pref = r.look.pref
 		onTop = r.look.onTop.Peek()
 		full = r.look.full.Peek()
 		wrap = r.look.wrap.Peek()
 		breaks = r.look.breaks.Peek()
+		wide = r.look.wide.Peek()
 	}
 	return []*mygo.MenuItem{
 		mygo.Separator(),
@@ -470,5 +497,6 @@ func AppearanceNativeItems(r *Reader, item func(Command) *mygo.MenuItem) []*mygo
 		check("fullscreen", full),
 		check("wrap-code", wrap),
 		check("preserve-breaks", breaks),
+		check("full-width", wide),
 	}
 }

@@ -48,9 +48,12 @@ type draft struct {
 type editSession struct {
 	mode         Mode
 	beforeSource Mode
-	opened       bool
-	phase        phase
-	untitled     bool
+	// prefer is the mode the reader chose, which documents open in.
+	prefer Mode
+	// touched tells editing from a page that was only opened.
+	touched  bool
+	phase    phase
+	untitled bool
 
 	st       *editor.State
 	live     *livePreviewState
@@ -90,6 +93,13 @@ type editSession struct {
 	recoverOpen   *ui.Signal[bool]
 	previewScroll *ui.ScrollState
 	edView        ui.Element
+	layer         ui.Element
+	settle        int
+	// ctx is the context the editor was made in, for work after an event.
+	ctx *ui.Context
+	// heads are the offsets of the headings by anchor.
+	heads map[string]int
+	pageW float32
 }
 
 func (m Mode) editing() bool {

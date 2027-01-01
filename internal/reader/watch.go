@@ -72,7 +72,7 @@ func (r *Reader) checkDisk() {
 		}
 		if r.imageFilesChanged() {
 			r.noteImageFiles()
-			y := r.scroll.Y()
+			y := r.viewY()
 			r.gen.Update(func(n int) int { return n + 1 })
 			r.restoreScroll(y)
 		}

@@ -216,7 +216,9 @@ func (st *viewState) codeBlock(r *blockRow) {
 // with the language and a copy button above the highlighted code.
 func DefaultCodeBlock(b *CodeBlockView) ui.Element {
 	hover := ui.NewSignal(false)
-	box := ui.Column().Style(style.Width(style.Fill), style.Overflow(style.Clip)).Role(ui.RoleGroup).Label(codeLabel(b.Language))
+	th := &b.st.th
+	box := ui.Column().Style(style.Width(style.Fill), style.Overflow(style.Clip), style.Background(th.CodeBlockBackground),
+		style.BorderWidth(1), style.BorderColor(th.CodeBlockBorder), style.Radius(th.CodeBlockRadius)).Role(ui.RoleGroup).Label(codeLabel(b.Language))
 	box.OnHover(hover.Set)
 	return box.Children(func() {
 		b.Body()
@@ -303,7 +305,7 @@ func (b *CodeBlockView) Body() ui.Element {
 		outer = style.Of(outer, style.Overflow(style.ScrollX))
 	}
 	return ui.Column().Style(outer).Children(func() {
-		col := style.Padding(th.em(0.25), pad, pad, pad)
+		col := style.Padding(pad)
 		if !st.o.WrapCode {
 			col = style.Of(col, style.NoShrink(true))
 			col = style.Of(col, style.Align(style.Start))

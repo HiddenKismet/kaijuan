@@ -80,7 +80,9 @@ func (r *Reader) bindShortcuts() {
 		ui.Shortcut(c.Mods, c.Key, c.Run)
 	}
 	ui.Shortcut(0, ui.KeyEscape, func() {
-		if r.closeViewer() { return }
+		if r.closeViewer() {
+			return
+		}
 		if r.help.Peek() {
 			r.help.Set(false)
 			return

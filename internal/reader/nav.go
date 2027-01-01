@@ -135,7 +135,7 @@ func (r *Reader) navRemember() {
 	r.navStore(r.path.Peek(), p)
 	if samePath(r.history.Current(), r.path.Peek()) {
 		r.history.SetPlace(p)
-		r.history.SetScroll(r.scroll.Y())
+		r.history.SetScroll(r.viewY())
 	}
 }
 
@@ -195,21 +195,25 @@ func (r *Reader) navApplyPending() {
 		if y < 0 {
 			y = 0
 		}
-		r.scroll.ScrollTo(0, y)
+		// A scroll waits for the next frame, and would undo one the reader
+		// makes before it.
+		if navAbs(r.viewY()-y) >= 1 {
+			r.viewTo(y)
+		}
 		r.spots.pending = nil
 		r.spots.hold = false
 		r.spots.live = p
 		return
 	}
-	if p.Anchor != "" && r.md != nil {
-		if r.md.ScrollToAnchor(p.Anchor) {
+	if p.Anchor != "" && (r.md != nil || r.liveEditor()) {
+		if r.showAnchor(p.Anchor) {
 			return
 		}
 		y := p.Offset * r.zoomOr1()
 		if y < 0 {
 			y = 0
 		}
-		r.scroll.ScrollTo(0, y)
+		r.viewTo(y)
 		r.spots.pending = nil
 		r.spots.hold = false
 		r.spots.live = p
@@ -263,7 +267,7 @@ func (r *Reader) navWidth(w float32) {
 }
 
 func (r *Reader) navHeads() []mdview.Heading {
-	if r.md != nil {
+	if r.md != nil && !r.liveEditor() {
 		return r.md.Headings()
 	}
 	return r.heads.Peek()
@@ -271,30 +275,27 @@ func (r *Reader) navHeads() []mdview.Heading {
 
 func (r *Reader) capturePlace() doc.Place {
 	z := r.zoomOr1()
-	y := r.scroll.Y()
+	y := r.viewY()
 	heads := r.navHeads()
 	if len(heads) == 0 {
 		return doc.Place{Offset: y / z}
 	}
-	top := float32(36)
-	if r.docView.Valid() {
-		top = r.docView.Bounds().Y
-	}
+	top := r.viewTop()
 	cur := heads[0]
 	var hy float32
 	found := false
 	limit := top + 96
-	if max := r.scroll.MaxY(); max > 0 && y >= max-2 {
+	if r.viewAtEnd() {
 		limit = 1e5
 	}
 	for _, h := range heads {
-		el, ok := r.headBox[h.Index]
-		if !ok || !el.Valid() {
+		at, ok := r.headTop(h)
+		if !ok {
 			continue
 		}
-		if el.Bounds().Y <= limit {
+		if at <= limit {
 			cur = h
-			hy = el.Bounds().Y
+			hy = at
 			found = true
 		}
 	}
@@ -309,22 +310,19 @@ func (r *Reader) placeY(p doc.Place) (float32, bool) {
 	if p.Anchor == "" {
 		return p.Offset * z, true
 	}
-	top := float32(36)
-	if r.docView.Valid() {
-		top = r.docView.Bounds().Y
-	}
+	top := r.viewTop()
 	for _, h := range r.navHeads() {
 		if !strings.EqualFold(h.Anchor, p.Anchor) {
 			continue
 		}
-		el, ok := r.headBox[h.Index]
-		if !ok || !el.Valid() {
+		at, ok := r.headTop(h)
+		if !ok {
 			return 0, false
 		}
-		headingDocY := r.scroll.Y() + (el.Bounds().Y - top)
+		headingDocY := r.viewY() + (at - top)
 		return headingDocY + p.Offset*z, true
 	}
-	if r.md != nil {
+	if r.md != nil && !r.liveEditor() {
 		return 0, false
 	}
 	return p.Offset * z, true
@@ -351,15 +349,15 @@ func (r *Reader) jumpTo(anchor string) bool {
 	r.spots.pending = nil
 	r.spots.hold = false
 	r.spots.deferApply = 0
-	fromY := r.scroll.Y()
+	fromY := r.viewY()
 	from := r.capturePlace()
 	r.history.SetScroll(fromY)
 	r.history.SetPlace(from)
-	if r.md == nil || !r.md.ScrollToAnchor(anchor) {
+	if !r.showAnchor(anchor) {
 		return false
 	}
 	r.history.PushAt(r.path.Peek(), doc.Place{Anchor: anchor})
-	r.history.SetScroll(r.scroll.Y())
+	r.history.SetScroll(r.viewY())
 	r.navBump()
 	return true
 }

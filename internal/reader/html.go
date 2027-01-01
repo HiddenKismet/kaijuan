@@ -244,6 +244,13 @@ func (r *Reader) htmlOptions() *mdview.Options {
 	return o
 }
 
+func (r *Reader) zoomSeen() float32 {
+	if z := r.zoom.Get(); z > 0 {
+		return z
+	}
+	return 1
+}
+
 func (r *Reader) zoomOr1() float32 {
 	z := r.zoom.Peek()
 	if z <= 0 {

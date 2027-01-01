@@ -13,7 +13,7 @@ This package is a copy of MyGo's Markdown view, used under the MIT license in `L
 - Alerts have no left bar. They use a tinted background, uniform corners, a full hairline, and a colored icon and title.
 - Standalone images are centered.
 - Tables stretch to the view width and keep rounded outer corners.
-- Code blocks have no permanent header, card, border, or fill. The copy button appears on hover. Inline code keeps its fill.
+- Code blocks have a pale fill, a hairline on all four sides, and uniform corners. They have no permanent header. The copy button appears on hover. Inline code keeps its fill.
 - Display math and the fallback math column fill the view and center their content.
 - `==highlight==` in ordinary text is marked without rewriting the source.
 - Completed tasks are struck through and muted.

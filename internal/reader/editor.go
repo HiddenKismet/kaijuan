@@ -33,6 +33,7 @@ func (r *Reader) initEdit() {
 		recoverOpen:   ui.NewSignal(false),
 		previewScroll: ui.NewScrollState(),
 	}
+	r.edit.prefer = ModeEdit
 	r.loadEditPrefs()
 }
 
@@ -161,33 +162,22 @@ func (r *Reader) editOpened() {
 	if r.edit == nil {
 		return
 	}
-	keep := r.edit.mode
-	first := !r.edit.opened
-	r.edit.opened = true
 	r.edit.mode = ModeRead
 	r.edit.untitled = false
+	r.edit.touched = false
 	r.edit.st = nil
+	r.edit.live = nil
 	r.edit.phase = phaseShow
 	r.edit.promptOpen.Set(false)
 	r.edit.conflictOpen.Set(false)
 	r.edit.compareOpen.Set(false)
 	r.noteDisk()
 	r.edit.saved = r.source.Peek()
-	r.bumpPane()
 	if r.path.Peek() == "" && r.source.Peek() == "" {
+		r.bumpPane()
 		return
 	}
-	if first || keep == ModeEdit || keep == ModeSource {
-		if !first && keep == ModeSource {
-			r.setMode(ModeSource)
-			return
-		}
-		r.setMode(ModeEdit)
-		return
-	}
-	r.edit.mode = ModeRead
-	r.clearLivePreview()
-	r.bumpPane()
+	r.setMode(r.edit.prefer)
 }
 
 func (r *Reader) noteDisk() {
@@ -243,6 +233,7 @@ func (r *Reader) ShowEdit() {
 		r.NewFile()
 		return
 	}
+	r.edit.prefer = ModeEdit
 	r.setMode(ModeEdit)
 }
 
@@ -253,11 +244,9 @@ func (r *Reader) ShowRead() {
 	if r.edit.phase != phaseShow && r.edit.phase != phaseRecover {
 		return
 	}
+	r.edit.prefer = ModeRead
 	if r.edit.mode == ModeRead {
 		return
-	}
-	if r.edit.mode.showsEditor() {
-		r.syncEditToSource()
 	}
 	r.setMode(ModeRead)
 }
@@ -282,134 +271,51 @@ func (r *Reader) ToggleSource() {
 }
 
 func (r *Reader) setMode(m Mode) {
+	// The place carries over as a heading and a distance from it, which both
+	// views know. A document just opened has its place pending already.
+	if m != r.edit.mode && r.spots.pending == nil && r.edit.ctx != nil {
+		p := r.capturePlace()
+		r.spots.pending = &p
+	}
+	if r.edit.mode.showsEditor() {
+		r.syncEditToSource()
+	}
 	line := r.readingLine()
 	r.edit.mode = m
 	if m.showsEditor() {
+		r.edit.touched = false
 		r.ensureEditor()
 		r.edit.st.Bindings = r.editorBindings()
-		r.applyEditorMode(theme.Of(theme.Parse(r.theme.Peek())), r.zoomOr1())
-		r.edit.st.Refresh()
-		r.edit.st.ScrollTo(line)
+		r.applyEditorMode(r.spec(), r.zoomOr1())
 		r.edit.st.GoTo(editor.Pos{Line: line})
-		// Refresh drops the live-preview replacements. Put them back after
-		// the caret lands, or the edit view stays on raw Markdown.
-		if r.edit.live != nil {
-			r.edit.live.ready = false
-		}
-		r.applyEditorMode(theme.Of(theme.Parse(r.theme.Peek())), r.zoomOr1())
+		r.edit.st.ScrollTo(line)
 		r.edit.focusEdit = true
+		r.refreshHeadsFromSource()
 	} else {
 		r.clearLivePreview()
-		r.syncEditToSource()
-		r.scrollToLine(line)
 	}
 	r.bumpPane()
 	r.retitle()
 }
 
+// readingLine is the source line of the section being read.
 func (r *Reader) readingLine() int {
-	if r.edit != nil && r.edit.st != nil && r.edit.mode.showsEditor() {
-		first, _ := r.edit.st.VisibleLines()
-		return first
-	}
-	if line, ok := r.lineAtReadTop(); ok {
-		return line
-	}
-	src := r.source.Peek()
-	sec := r.section.Peek()
-	if sec == "" {
+	p := r.capturePlace()
+	if p.Anchor == "" {
 		return 0
 	}
+	src := r.source.Peek()
 	d := parseDoc(src)
-	for _, h := range r.heads.Peek() {
-		if h.Anchor != sec {
-			continue
-		}
-		if h.Index > 0 && h.Index < d.Len() {
+	for _, h := range headingsOf(d) {
+		if h.Anchor == p.Anchor {
 			return lineOfOffset(src, d.Block(h.Index).Start)
 		}
 	}
 	return 0
 }
 
-// lineAtReadTop is the source line of the heading at the top of the read view.
-// The outline section can lag behind the scroll position, so a mode switch
-// follows the heading the reader can see.
-func (r *Reader) lineAtReadTop() (int, bool) {
-	heads := r.heads.Peek()
-	if len(heads) == 0 {
-		return 0, false
-	}
-	cur := heads[0]
-	found := false
-	limit := float32(96)
-	if max := r.scroll.MaxY(); max > 0 && r.scroll.Y() >= max-2 {
-		limit = 1e5
-	}
-	for _, h := range heads {
-		el, ok := r.headBox[h.Index]
-		if !ok || !el.Valid() {
-			continue
-		}
-		found = true
-		if el.Bounds().Y <= limit {
-			cur = h
-		}
-	}
-	if !found {
-		return 0, false
-	}
-	src := r.source.Peek()
-	d := parseDoc(src)
-	if cur.Index <= 0 || cur.Index >= d.Len() {
-		return 0, false
-	}
-	return lineOfOffset(src, d.Block(cur.Index).Start), true
-}
-
 func lineOfOffset(src string, off int) int {
-	if off > len(src) {
-		off = len(src)
-	}
-	n := 0
-	for i := 0; i < off; i++ {
-		if src[i] == '\n' {
-			n++
-		}
-	}
-	return n
-}
-
-func (r *Reader) scrollToLine(line int) {
-	src := r.source.Peek()
-	off := 0
-	for i := 0; i < line && off < len(src); i++ {
-		n := strings.IndexByte(src[off:], '\n')
-		if n < 0 {
-			break
-		}
-		off += n + 1
-	}
-	d := parseDoc(src)
-	anchor := ""
-	for i := 1; i < d.Len(); i++ {
-		b := d.Block(i)
-		if b.Kind == parser.Heading && b.Start <= off {
-			anchor = headingAnchorAt(d, i)
-		}
-	}
-	if anchor != "" && r.md != nil {
-		r.md.ScrollToAnchor(anchor)
-	}
-}
-
-func headingAnchorAt(d *parser.Document, index int) string {
-	for _, h := range headingsOf(d) {
-		if h.Index == index {
-			return h.Anchor
-		}
-	}
-	return ""
+	return strings.Count(src[:min(off, len(src))], "\n")
 }
 
 func headingsOf(d *parser.Document) []mdview.Heading {
@@ -752,7 +658,14 @@ func (r *Reader) armEditClose() {
 }
 
 func (r *Reader) refreshHeadsFromSource() {
-	heads := headingsOf(parseDoc(r.source.Peek()))
+	d := parseDoc(r.source.Peek())
+	heads := headingsOf(d)
+	if r.edit != nil {
+		r.edit.heads = make(map[string]int, len(heads))
+		for _, h := range heads {
+			r.edit.heads[h.Anchor] = d.Block(h.Index).Start
+		}
+	}
 	r.indexHeads(heads)
 	r.heads.Set(heads)
 }
