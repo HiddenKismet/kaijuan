@@ -120,7 +120,8 @@ func (r *Reader) headTop(h mdview.Heading) (float32, bool) {
 	if !ok || !el.Valid() {
 		return 0, false
 	}
-	return el.Bounds().Y, true
+	box := el.Bounds()
+	return box.Y, box.H > 0
 }
 
 func (r *Reader) showAnchor(anchor string) bool {

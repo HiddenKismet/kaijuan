@@ -102,3 +102,33 @@ func TestOpenedPageShowsNoMarkersUntilTouched(t *testing.T) {
 		t.Fatal("heading marker still hidden with the caret in the heading")
 	}
 }
+
+func TestOpeningTheShownFileAgainChangesNothing(t *testing.T) {
+	r, tt, path := openEditorDoc(t, longDoc())
+	settle(tt)
+	r.viewTo(600)
+	settle(tt)
+	r.openSecondInstance([]string{path}, "")
+	settle(tt)
+	if r.Mode() != ModeEdit || len(r.tabs.items) != 1 {
+		t.Fatalf("mode %v with %d tabs, want edit in the one tab", r.Mode(), len(r.tabs.items))
+	}
+	if y := r.viewY(); y < 590 || y > 610 {
+		t.Fatalf("page moved to %v, was at 600", y)
+	}
+	if r.tabs.wantNew {
+		t.Fatal("the next file would open in a new tab")
+	}
+}
+
+func TestFailedOpenKeepsTheMode(t *testing.T) {
+	r, tt, path := openEditorDoc(t, longDoc())
+	settle(tt)
+	for _, bad := range []string{filepath.Join(filepath.Dir(path), "gone.md"), filepath.Join(filepath.Dir(path), "a.txt")} {
+		r.Open(bad, false)
+		settle(tt)
+		if r.Mode() != ModeEdit || !samePath(r.path.Peek(), path) {
+			t.Fatalf("after %s: mode %v on %q", filepath.Base(bad), r.Mode(), r.path.Peek())
+		}
+	}
+}

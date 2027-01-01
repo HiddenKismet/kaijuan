@@ -158,6 +158,15 @@ func (r *Reader) leaveEditMode() {
 	r.bumpPane()
 }
 
+// resumeEdit goes back to the mode the reader chose when leaving the document
+// came to nothing.
+func (r *Reader) resumeEdit() {
+	if r.edit == nil || r.path.Peek() == "" || r.edit.phase != phaseShow || r.edit.mode == r.edit.prefer {
+		return
+	}
+	r.setMode(r.edit.prefer)
+}
+
 func (r *Reader) editOpened() {
 	if r.edit == nil {
 		return
@@ -177,7 +186,9 @@ func (r *Reader) editOpened() {
 		r.bumpPane()
 		return
 	}
-	r.setMode(r.edit.prefer)
+	// The page on screen is still the last document's, or not laid out yet,
+	// so it says nothing of the place in this one.
+	r.showMode(r.edit.prefer, 0)
 }
 
 func (r *Reader) noteDisk() {
@@ -280,7 +291,12 @@ func (r *Reader) setMode(m Mode) {
 	if r.edit.mode.showsEditor() {
 		r.syncEditToSource()
 	}
-	line := r.readingLine()
+	r.showMode(m, r.readingLine())
+}
+
+// showMode shows the document in a mode, with the line at the top of the
+// editor.
+func (r *Reader) showMode(m Mode, line int) {
 	r.edit.mode = m
 	if m.showsEditor() {
 		r.edit.touched = false

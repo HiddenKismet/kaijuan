@@ -176,7 +176,7 @@ func (r *Reader) titleBar() {
 			h = 36
 		}
 		return s.Of(
-			s.Height(h), s.Padding(0, b.Right+8, 0, 8), s.Align(s.Center), s.Gap(2),
+			s.Height(h), s.Padding(0, b.Right+8, 0, b.Left+8), s.Align(s.Center), s.Gap(2),
 			s.Background(s.Palette.Surface), s.NoShrink(true),
 		)
 	})).Children(func() {

@@ -571,6 +571,13 @@ func ListenInstance(r *Reader) {
 	})
 }
 
+// ListenOpenFiles opens the files Finder hands the app, in tabs as those of
+// a second instance. Call it before the app runs, to get the file that the
+// app was launched with.
+func ListenOpenFiles(r *Reader) {
+	mygo.App.OnOpenFiles(func(paths []string) { r.openSecondInstance(paths, "") })
+}
+
 func LaunchFiles(args []string, wd string) []string {
 	var out []string
 	for _, arg := range args {
@@ -615,11 +622,9 @@ func (r *Reader) flushSecondInstance() {
 	pending := r.tabs.pending
 	r.tabs.pending = nil
 	r.tabs.pendingMu.Unlock()
-	if len(pending) == 0 {
-		return
-	}
+	// The view may be up already, and changes to it wait for its turn.
 	for _, p := range pending {
-		r.applySecondInstance(p.args, p.wd)
+		r.openSecondInstance(p.args, p.wd)
 	}
 }
 
