@@ -622,11 +622,10 @@ func (r *Reader) flushSecondInstance() {
 	pending := r.tabs.pending
 	r.tabs.pending = nil
 	r.tabs.pendingMu.Unlock()
-	if len(pending) == 0 {
-		return
-	}
+	// The view may be up already. Opening a file outside its turn lays the
+	// page out halfway, and leaves it scrolled to the end.
 	for _, p := range pending {
-		r.applySecondInstance(p.args, p.wd)
+		r.openSecondInstance(p.args, p.wd)
 	}
 }
 

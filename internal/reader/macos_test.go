@@ -40,11 +40,36 @@ func TestFileHandedOverBeforeTheWindowOpens(t *testing.T) {
 	if r.path.Peek() != "" {
 		t.Fatal("opened without a window")
 	}
+	tt := ui.NewTester(r.View, 900, 640)
+	t.Cleanup(tt.Close)
 	r.flushSecondInstance()
+	settle(tt)
 	if !samePath(r.path.Peek(), path) {
 		t.Fatalf("open file = %q, want %q", r.path.Peek(), path)
 	}
 	if n := len(r.tabs.items); n != 1 {
 		t.Fatalf("%d tabs, want the empty one to take the file", n)
+	}
+}
+
+// The window's view is up by the time the reader learns of its window.
+func TestFileHandedOverAtLaunchShowsItsStart(t *testing.T) {
+	t.Setenv("MDREADER_CONFIG", t.TempDir())
+	demo, err := filepath.Abs(filepath.Join("..", "..", "samples", "demo.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(Options{})
+	t.Cleanup(r.Close)
+	r.openSecondInstance([]string{demo}, "")
+	tt := ui.NewTester(r.View, 1280, 840)
+	t.Cleanup(tt.Close)
+	r.flushSecondInstance()
+	settle(tt)
+	if !samePath(r.path.Peek(), demo) {
+		t.Fatalf("open file = %q, want %q", r.path.Peek(), demo)
+	}
+	if y := r.viewY(); y > 1 {
+		t.Fatalf("page opened scrolled to %v, want its start", y)
 	}
 }
