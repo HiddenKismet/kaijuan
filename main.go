@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -34,6 +35,13 @@ func main() {
 		return
 	}
 	r := reader.New(reader.Options{Path: path, Persist: true})
+	mac := runtime.GOOS == "darwin"
+	if mac {
+		// Finder hands files over as an event, which may come before the
+		// window. Elsewhere they are arguments, read above or passed on by
+		// the second instance.
+		reader.ListenOpenFiles(r)
+	}
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:           brand.Name,
@@ -47,8 +55,12 @@ func main() {
 		})
 		r.Attach(win, nil)
 		reader.ListenInstance(r)
-		win.SetMenu(appMenu(r))
-		r.SetMenuRefresh(func() { win.SetMenu(appMenu(r)) })
+		setMenu := func() { win.SetMenu(appMenu(r, false)) }
+		if mac {
+			setMenu = func() { mygo.App.SetMenu(appMenu(r, true)) }
+		}
+		setMenu()
+		r.SetMenuRefresh(setMenu)
 	})
 	if err := mygo.App.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -56,7 +68,10 @@ func main() {
 	}
 }
 
-func appMenu(r *reader.Reader) *mygo.Menu {
+// appMenu returns the menu bar: a window's own, or on macOS the one of the
+// application, which needs the application and window menus too, and the
+// editing items that carry Cmd+Z, Cmd+X and Cmd+V.
+func appMenu(r *reader.Reader, mac bool) *mygo.Menu {
 	item := func(cmd reader.Command) *mygo.MenuItem {
 		acc := strings.ReplaceAll(cmd.Shortcut, "Ctrl+", "CmdOrCtrl+")
 		return &mygo.MenuItem{Label: cmd.Label, Accelerator: acc, Click: func(*mygo.MenuItem, *mygo.Window) { cmd.Run() }}
@@ -65,18 +80,23 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 	for _, c := range r.ExportedCommands() {
 		cmds[c.ID] = c
 	}
-	return mygo.NewMenu([]*mygo.MenuItem{
-		{Label: "文件", Submenu: append([]*mygo.MenuItem{item(cmds["new"]), item(cmds["save"]), item(cmds["save-as"]), mygo.Separator()}, fileMenu(r, item(cmds["open"]), item(cmds["open-folder"]))...)},
-		{Label: "编辑", Submenu: []*mygo.MenuItem{
-			{Role: mygo.RoleCopy},
-			{Role: mygo.RoleSelectAll},
+	editing := []*mygo.MenuItem{{Role: mygo.RoleCopy}, {Role: mygo.RoleSelectAll}}
+	if mac {
+		editing = []*mygo.MenuItem{
+			{Role: mygo.RoleUndo}, {Role: mygo.RoleRedo}, mygo.Separator(),
+			{Role: mygo.RoleCut}, {Role: mygo.RoleCopy}, {Role: mygo.RolePaste}, {Role: mygo.RoleSelectAll}, mygo.Separator(),
+		}
+	}
+	items := []*mygo.MenuItem{
+		{Label: "文件", Submenu: append([]*mygo.MenuItem{item(cmds["new"]), item(cmds["save"]), item(cmds["save-as"]), mygo.Separator()}, fileMenu(r, mac, item(cmds["open"]), item(cmds["open-folder"]))...)},
+		{Label: "编辑", Submenu: append(editing,
 			item(cmds["find"]),
 			item(cmds["read"]),
 			item(cmds["edit"]),
 			item(cmds["bookmark"]),
 			item(cmds["quick-open"]),
 			item(cmds["folder-search"]),
-		}},
+		)},
 		{Label: "查看", Submenu: viewMenu(r, item, cmds)},
 		{Label: "转到", Submenu: append(append([]*mygo.MenuItem{
 			item(cmds["quick-open"]),
@@ -86,7 +106,13 @@ func appMenu(r *reader.Reader) *mygo.Menu {
 		{Label: "帮助", Submenu: []*mygo.MenuItem{
 			item(cmds["help"]),
 		}},
-	})
+	}
+	if mac {
+		help := items[len(items)-1]
+		items = append([]*mygo.MenuItem{{Role: mygo.RoleAppMenu}}, items[:len(items)-1]...)
+		items = append(items, &mygo.MenuItem{Role: mygo.RoleWindowMenu}, help)
+	}
+	return mygo.NewMenu(items)
 }
 
 func viewMenu(r *reader.Reader, item func(reader.Command) *mygo.MenuItem, cmds map[string]reader.Command) []*mygo.MenuItem {
@@ -102,12 +128,14 @@ func viewMenu(r *reader.Reader, item func(reader.Command) *mygo.MenuItem, cmds m
 	return append(items, reader.FilesViewItems(r)...)
 }
 
-func fileMenu(r *reader.Reader, open, openFolder *mygo.MenuItem) []*mygo.MenuItem {
+func fileMenu(r *reader.Reader, mac bool, open, openFolder *mygo.MenuItem) []*mygo.MenuItem {
 	items := []*mygo.MenuItem{open, openFolder}
 	items = append(items, r.ExportMenuItems()...)
-	items = append(items, &mygo.MenuItem{Label: "关联 Markdown 文件", Click: func(*mygo.MenuItem, *mygo.Window) { r.AssociateMarkdown() }})
+	if !mac {
+		items = append(items, &mygo.MenuItem{Label: "关联 Markdown 文件", Click: func(*mygo.MenuItem, *mygo.Window) { r.AssociateMarkdown() }})
+	}
 	for _, c := range r.ExportedCommands() {
-		if c.ID != "default-apps" {
+		if mac || c.ID != "default-apps" {
 			continue
 		}
 		cmd := c
