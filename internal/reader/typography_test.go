@@ -94,8 +94,17 @@ func TestWideMeasureCentersWithPanelsClosed(t *testing.T) {
 	}
 	mid := title.X + title.W/2
 	t.Logf("wide title x=%.0f w=%.0f mid=%.0f left=%+v", title.X, title.W, mid, left)
+	em := theme.SizeBody
+	wantW := max(float32(em)*pageMin, 1600*pageShare)
+	if want := (1600 - wantW) / 2; title.X < want-12 || title.X > want+12 {
+		t.Fatalf("title left %.0f, want the page centered at %.0f", title.X, want)
+	}
+	r.ToggleFullWidth()
+	tt.Frame()
+	tt.Frame()
+	title, _ = tt.Find("Markdown 阅读器演示")
 	if title.X > 120 {
-		t.Fatalf("title left %.0f, want the body to use the window", title.X)
+		t.Fatalf("full width title left %.0f, want the body to use the window", title.X)
 	}
 }
 
@@ -139,7 +148,7 @@ func demoPixel(c color.RGBA) bool {
 	return c.A > 200 && c.R < 140 && c.G > 130 && c.B > 130 && int(c.G)-int(c.R) > 30 && int(c.B)-int(c.R) > 30 && absInt(int(c.G)-int(c.B)) < 50
 }
 
-func TestMeasureFortyEmAtTwoZooms(t *testing.T) {
+func TestMeasureScalesWithZoom(t *testing.T) {
 	t.Setenv("MDREADER_CONFIG", t.TempDir())
 	src := strings.Repeat("汉字排版宽度测试内容，用来填满一行并折到下一行。", 12) + "\n"
 	widthAt := func(zoom float32) int {
@@ -163,13 +172,12 @@ func TestMeasureFortyEmAtTwoZooms(t *testing.T) {
 	}
 	w1 := widthAt(1)
 	w2 := widthAt(1.25)
-	// The body follows the window. At 1280px with the sidebars closed, the
-	// line is wider than the old 40em column and stays inside the pane.
-	if w1 < 900 || w1 > 1240 {
-		t.Fatalf("zoom 1 body width %d, want the window measure", w1)
+	// The line keeps its characters as the text grows, until the pane is full.
+	if w1 < 680 || w1 > 760 {
+		t.Fatalf("zoom 1 body width %d, want 44em to 46.4em", w1)
 	}
-	if w2 < 900 || w2 > 1240 {
-		t.Fatalf("zoom 1.25 body width %d, want the window measure", w2)
+	if w2 < 880 || w2 > 940 {
+		t.Fatalf("zoom 1.25 body width %d, want 44em", w2)
 	}
 	t.Logf("window widths zoom1=%d zoom1.25=%d", w1, w2)
 }

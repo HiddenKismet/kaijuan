@@ -23,7 +23,7 @@ func TestLivePreviewModeEditAndSource(t *testing.T) {
 	if r.edit.st.Font.Family != spec.Font || r.edit.st.Font.Size != theme.SizeBody {
 		t.Fatalf("ModeEdit Font = %+v, want family=%q size=%v", r.edit.st.Font, spec.Font, theme.SizeBody)
 	}
-	if r.edit.live == nil || len(r.edit.live.styles) == 0 {
+	if r.edit.live == nil || len(r.edit.live.data.styles) == 0 {
 		t.Fatalf("expected heading line style in ModeEdit")
 	}
 
@@ -74,8 +74,8 @@ func TestLivePreviewHidesAndRevealsMarkers(t *testing.T) {
 	src := "# Title\n\nSome **bold** and `code` and [link](https://example.com)\n"
 	spec := theme.Of(theme.Light)
 
-	// Cursor on line 2 (paragraph): heading marker "# " on line 0 should be hidden, inline markers on line 2 revealed.
-	onPara := buildLivePreview(src, 2, spec, 1, liveHooks{})
+	// Cursor in the bold run: its markers show, and those of the rest stay hidden.
+	onPara := buildLivePreview(src, strings.Index(src, "bold")+1, spec, 1, liveHooks{})
 	hasReplace := func(rs []editor.Replacement, want string) bool {
 		for _, rep := range rs {
 			if src[rep.Start:rep.End] == want {
@@ -87,8 +87,11 @@ func TestLivePreviewHidesAndRevealsMarkers(t *testing.T) {
 	if !hasReplace(onPara.replaces, "# ") {
 		t.Fatalf("expected heading marker '# ' to be hidden when cursor is on line 2, got %+v", onPara.replaces)
 	}
-	if hasReplace(onPara.replaces, "**") || hasReplace(onPara.replaces, "`") {
-		t.Fatalf("expected inline markers on cursor line 2 to be revealed, got %+v", onPara.replaces)
+	if hasReplace(onPara.replaces, "**") {
+		t.Fatalf("expected the markers around the cursor to be revealed, got %+v", onPara.replaces)
+	}
+	if !hasReplace(onPara.replaces, "`") {
+		t.Fatalf("expected the markers away from the cursor to stay hidden, got %+v", onPara.replaces)
 	}
 
 	// Cursor on line 0 (heading): heading marker "# " revealed, inline markers on line 2 hidden.
@@ -108,7 +111,7 @@ func TestLivePreviewHeadingStyles(t *testing.T) {
 	src := "# H1\n## H2\n### H3\n#### H4\n##### H5\n###### H6\n"
 	spec := theme.Of(theme.Light)
 	const zoom float32 = 1.25
-	data := buildLivePreview(src, 99, spec, zoom, liveHooks{})
+	data := buildLivePreview(src, -1, spec, zoom, liveHooks{})
 	if len(data.styles) != 6 {
 		t.Fatalf("expected 6 heading styles, got %d: %+v", len(data.styles), data.styles)
 	}
@@ -134,7 +137,7 @@ func TestLivePreviewTaskToggle(t *testing.T) {
 
 	var openRep editor.Replacement
 	found := false
-	for _, rep := range r.edit.live.replaces {
+	for _, rep := range r.edit.live.data.replaces {
 		if rep.Interactive && strings.Contains(src[rep.Start:rep.End], "[ ]") {
 			openRep = rep
 			found = true
@@ -142,7 +145,7 @@ func TestLivePreviewTaskToggle(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("expected interactive task replacement for '[ ]', got %+v", r.edit.live.replaces)
+		t.Fatalf("expected interactive task replacement for '[ ]', got %+v", r.edit.live.data.replaces)
 	}
 	r.toggleTaskAt(openRep.Start, openRep.End, false)
 	got := r.edit.st.Buffer.String()
@@ -182,7 +185,7 @@ func TestLivePreviewRichDocBoundsAndOrder(t *testing.T) {
 	}, "\n")
 	spec := theme.Of(theme.Light)
 	for _, src := range []string{"", rich} {
-		for _, cursor := range []int{0, 2, 5, 8, 10, 13, 17, 99} {
+		for _, cursor := range []int{-1, 0, 2, 40, 120, 150, 180, 210, 230, 260, 999} {
 			data := buildLivePreview(src, cursor, spec, 1.2, liveHooks{})
 			lastEnd := 0
 			for i, rep := range data.replaces {

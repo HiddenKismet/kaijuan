@@ -161,13 +161,13 @@ func (r *Reader) tabsTakeOpen(path string, keepScroll bool) bool {
 	}
 	if wantNew && r.path.Peek() != "" {
 		if samePath(r.history.Current(), r.path.Peek()) {
-			r.history.SetScroll(r.scroll.Y())
+			r.history.SetScroll(r.viewY())
 		}
 		r.saveActiveTab()
 		r.tabs.items = append(r.tabs.items, tab{})
 		r.tabs.i = len(r.tabs.items) - 1
 		r.history = doc.History{}
-		r.scroll.ScrollTo(0, 0)
+		r.viewTo(0)
 		r.bumpTabs()
 	}
 	return false
@@ -322,7 +322,7 @@ func (r *Reader) saveActiveTab() {
 	r.tabs.items[r.tabs.i] = tab{
 		path:    r.path.Peek(),
 		history: r.history.Clone(),
-		scroll:  r.scroll.Y(),
+		scroll:  r.viewY(),
 	}
 }
 
@@ -340,7 +340,7 @@ func (r *Reader) switchTab(i int) {
 		return
 	}
 	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) {
-		r.history.SetScroll(r.scroll.Y())
+		r.history.SetScroll(r.viewY())
 	}
 	r.saveActiveTab()
 	r.tabs.i = i
@@ -357,7 +357,7 @@ func (r *Reader) showTab(i int) {
 	if t.path == "" {
 		r.showWelcome()
 		r.history = doc.History{}
-		r.scroll.ScrollTo(0, 0)
+		r.viewTo(0)
 		return
 	}
 	r.Open(t.path, true)
@@ -369,6 +369,10 @@ func (r *Reader) showTab(i int) {
 
 func (r *Reader) refreshHeadsSoon() {
 	fn := func() {
+		if r.liveEditor() {
+			r.refreshHeadsFromSource()
+			return
+		}
 		if r.md == nil || r.emptyWelcome() {
 			return
 		}
@@ -399,7 +403,7 @@ func (r *Reader) closeTabAt(i int) {
 		return
 	}
 	if closingCurrent && r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) {
-		r.history.SetScroll(r.scroll.Y())
+		r.history.SetScroll(r.viewY())
 	}
 	r.saveActiveTab()
 	r.tabs.items = append(r.tabs.items[:i], r.tabs.items[i+1:]...)

@@ -84,6 +84,7 @@ type Reader struct {
 	rootID     os.FileInfo
 	imageFiles map[string]imageStamp
 	headBox    map[int]ui.Element
+	paneW      float32
 	folded     map[string]bool
 	edit       *editSession
 	tabs       *tabSet
@@ -308,10 +309,10 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	r.navLeave()
 	y := float32(0)
 	if keep {
-		y = r.scroll.Y()
+		y = r.viewY()
 	}
 	if r.path.Peek() != "" && samePath(r.history.Current(), r.path.Peek()) && !r.spots.stepping {
-		r.history.SetScroll(r.scroll.Y())
+		r.history.SetScroll(r.viewY())
 	}
 	r.path.Set(d.Path)
 	r.clearErr()
@@ -349,7 +350,7 @@ func (r *Reader) Open(path string, keepScroll bool) {
 	if keep {
 		r.restoreScroll(y)
 	} else if r.anchor.Peek() == "" {
-		r.scroll.ScrollTo(0, 0)
+		r.viewTo(0)
 	}
 	r.editOpened()
 	r.navArrive()
@@ -362,9 +363,9 @@ func (r *Reader) Open(path string, keepScroll bool) {
 }
 
 func (r *Reader) restoreScroll(y float32) {
-	r.scroll.ScrollTo(0, y)
+	r.viewTo(y)
 	if r.post != nil {
-		r.post(func() { r.scroll.ScrollTo(0, y) })
+		r.post(func() { r.viewTo(y) })
 	}
 }
 
@@ -411,7 +412,7 @@ func (r *Reader) Reload(keepScroll bool) {
 			return
 		}
 	}
-	y := r.scroll.Y()
+	y := r.viewY()
 	r.clearErr()
 	r.setSource(d.Source)
 	if r.rootDir == "" && d.Path != "" {
@@ -591,7 +592,7 @@ func (r *Reader) ToggleTheme() {
 	if r.takeAppearanceThemeToggle() {
 		return
 	}
-	y := r.scroll.Y()
+	y := r.viewY()
 	r.theme.Set(string(theme.Next(theme.Parse(r.theme.Peek()))))
 	r.gen.Update(func(n int) int { return n + 1 })
 	r.restoreScroll(y)
@@ -661,7 +662,7 @@ func (r *Reader) stepHistory(move, undo func() string) {
 	r.anchor.Set("")
 	r.navBeginStep()
 	defer r.navEndStep()
-	r.history.SetScroll(r.scroll.Y())
+	r.history.SetScroll(r.viewY())
 	target := move()
 	r.openFromHistory(target)
 	if samePath(r.path.Peek(), target) {

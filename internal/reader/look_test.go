@@ -7,6 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"mdreader/internal/theme"
+
 	"mdreader/internal/doc"
 )
 
@@ -88,7 +90,7 @@ func TestDemoInfoSizeMatchesReference(t *testing.T) {
 	}
 }
 
-func TestCodeBlockHasNoCard(t *testing.T) {
+func TestCodeBlockHasTintedCard(t *testing.T) {
 	t.Setenv("MDREADER_CONFIG", t.TempDir())
 	demo, err := filepath.Abs(filepath.Join("..", "..", "samples", "demo.md"))
 	if err != nil {
@@ -109,27 +111,14 @@ func TestCodeBlockHasNoCard(t *testing.T) {
 		t.Fatalf("code missing: %q", tt.Texts())
 	}
 	img := tt.Image()
-	card := 0
-	x0, y0 := int(box.X)-16, int(box.Y)-8
-	x1, y1 := int(box.X+box.W)+16, int(box.Y+box.H)+8
-	for y := y0; y < y1; y++ {
-		for x := x0; x < x1; x++ {
-			c := img.RGBAAt(x, y)
-			if c.R == 250 && c.G == 251 && c.B == 252 {
-				card++
-			}
-			if c.R == 230 && c.G == 230 && c.B == 234 {
-				card++
-			}
-		}
+	md := theme.Of(theme.Light).Markdown
+	pad := img.RGBAAt(int(box.X)-8, int(box.Y+box.H/2))
+	if want := md.CodeBlockBackground; pad.R != want.R || pad.G != want.G || pad.B != want.B {
+		t.Fatalf("code pad = %+v, want the card fill %+v", pad, want)
 	}
-	left := img.RGBAAt(int(box.X)-10, int(box.Y+box.H/2))
-	t.Logf("code card pixels=%d left=%+v box=%+v", card, left, box)
-	if card > 8 {
-		t.Fatalf("code block still has card fill or border: %d pixels", card)
-	}
-	if left.R < 252 || left.G < 252 || left.B < 252 {
-		t.Fatalf("code pad is not page white: %+v", left)
+	page := img.RGBAAt(int(box.X)-60, int(box.Y+box.H/2))
+	if page.R < 252 || page.G < 252 || page.B < 252 {
+		t.Fatalf("page beside the card is not white: %+v", page)
 	}
 }
 

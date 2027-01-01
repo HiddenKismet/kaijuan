@@ -1906,7 +1906,7 @@ func (st *viewState) content(c *ui.Context, r *blockRow) {
 		iconTop := max(0, (line-icon)/2)
 		ui.Column().Style(style.Width(style.Fill), style.Padding(pad, 16, pad, 18), style.Radius(10), style.Background(bg)).Children(func() {
 			ui.Row().Style(style.Align(style.Start), style.Gap(10)).Children(func() {
-				ui.Icon(quoteIcon).Style(style.Width(icon), style.Height(icon), style.Margin(iconTop, 0, 0, 0), style.TextColor(th.Muted), style.NoShrink(true))
+				ui.Icon(quoteIcon).Style(style.Width(icon), style.Height(icon), style.Margin(iconTop, 0, 0, 0), style.TextColor(th.Muted), style.NoShrink(true), style.AlignSelf(style.Start))
 				ui.Column().Style(style.Grow(1), style.MinWidth(0), style.TextColor(th.QuoteText)).Children(func() {
 					st.blocks(c, r)
 				})
