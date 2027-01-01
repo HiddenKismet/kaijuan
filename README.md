@@ -6,26 +6,26 @@
 
 ![开卷打开 samples/demo.md，左边是文件列表，右边是大纲](docs/images/read.png)
 
-当前版本是 [v0.3.0](https://github.com/HiddenKismet/kaijuan/releases/tag/v0.3.0)，macOS、Windows 和 Linux 都能装。
+当前版本是 [v0.4.0](https://github.com/HiddenKismet/kaijuan/releases/tag/v0.4.0)，macOS、Windows 和 Linux 都能装。
 
 ---
 
 ## 下载安装
 
-到 [发布页](https://github.com/HiddenKismet/kaijuan/releases/tag/v0.3.0) 下载对应系统的文件。校验值在 `SHA256SUMS` 里。
+到 [发布页](https://github.com/HiddenKismet/kaijuan/releases/tag/v0.4.0) 下载对应系统的文件。校验值在 `SHA256SUMS` 里。
 
 | 系统 | 安装包 | 怎么装 |
 | --- | --- | --- |
-| Windows 64 位 | `kaijuan-setup-0.3.0-amd64.exe` | 运行安装程序。它装到当前用户目录，并加入开始菜单。 |
-| Debian / Ubuntu | `kaijuan_0.3.0_amd64.deb` | `sudo apt install ./kaijuan_0.3.0_amd64.deb` |
-| Fedora / openSUSE 等 | `kaijuan-0.3.0-1.x86_64.rpm` | 用系统的软件包工具安装这个 rpm。 |
-| Linux，不需要管理员 | `install.sh` 和 `kaijuan-0.3.0-linux-amd64.tar.gz` | 两个文件放在同一目录，运行 `sh install.sh`。 |
-| macOS Apple 芯片 | `kaijuan-0.3.0-arm64.dmg` | 打开后把「开卷」拖到「应用程序」。 |
-| macOS Intel | `kaijuan-0.3.0-amd64.dmg` | 打开后把「开卷」拖到「应用程序」。 |
+| Windows 64 位 | `kaijuan-setup-0.4.0-amd64.exe` | 运行安装程序。它装到当前用户目录，并加入开始菜单。 |
+| Debian / Ubuntu | `kaijuan_0.4.0_amd64.deb` | `sudo apt install ./kaijuan_0.4.0_amd64.deb` |
+| Fedora / openSUSE 等 | `kaijuan-0.4.0-1.x86_64.rpm` | 用系统的软件包工具安装这个 rpm。 |
+| Linux，不需要管理员 | `install.sh` 和 `kaijuan-0.4.0-linux-amd64.tar.gz` | 两个文件放在同一目录，运行 `sh install.sh`。 |
+| macOS Apple 芯片 | `kaijuan-0.4.0-arm64.dmg` | 打开后把「开卷」拖到「应用程序」。 |
+| macOS Intel | `kaijuan-0.4.0-amd64.dmg` | 打开后把「开卷」拖到「应用程序」。 |
 
 Linux 需要 GTK 4.14 或更新。macOS 应用没有经过 Apple 签名或公证；如果系统拦截，在访达里右键应用，选择「打开」。
 
-同一页还有免安装压缩包：`kaijuan-v0.3.0-windows-amd64.zip`、`kaijuan-v0.3.0-darwin-arm64.zip`、`kaijuan-v0.3.0-darwin-amd64.zip` 和 `kaijuan-v0.3.0-linux-amd64.tar.gz`。
+同一页还有免安装压缩包：`kaijuan-v0.4.0-windows-amd64.zip`、`kaijuan-v0.4.0-darwin-arm64.zip`、`kaijuan-v0.4.0-darwin-amd64.zip` 和 `kaijuan-v0.4.0-linux-amd64.tar.gz`。
 
 ---
 
