@@ -1,0 +1,145 @@
+# Builds the installers of every platform. Pushing a tag such as v0.4.0
+# publishes them as a GitHub release, with docs/releases/<tag>.md as its
+# notes. A pull request that changes the version or this file only builds.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - mygo.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CGO_ENABLED: "0"
+  GOFLAGS: -tags=mygo_nowebview
+  MYGO: github.com/egoist/mygo/cmd/mygo
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        name: Match the tag, mygo.json and the release notes
+        run: |
+          version=$(jq -r .version mygo.json)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in mygo.json"
+            exit 1
+          fi
+          if [ ! -s "docs/releases/v$version.md" ]; then
+            echo "::error::docs/releases/v$version.md is missing"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  linux-windows:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build
+        run: go run "$MYGO@$(go list -m -f '{{.Version}}' github.com/egoist/mygo)" build -platform windows/amd64,linux/amd64 -o out
+      - name: Collect
+        run: |
+          mkdir dist
+          cp "out/linux-amd64/install.sh" \
+            "out/linux-amd64/kaijuan_${VERSION}_amd64.deb" \
+            "out/linux-amd64/kaijuan-${VERSION}-1.x86_64.rpm" \
+            "out/linux-amd64/kaijuan-${VERSION}-linux-amd64.tar.gz" \
+            "out/windows-amd64/kaijuan-setup-${VERSION}-amd64.exe" dist/
+          cp "out/linux-amd64/kaijuan-${VERSION}-linux-amd64.tar.gz" "dist/kaijuan-v${VERSION}-linux-amd64.tar.gz"
+          (cd out/windows-amd64 && python3 -m zipfile -c "../../dist/kaijuan-v${VERSION}-windows-amd64.zip" 开卷.exe)
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-windows
+          path: dist/
+          if-no-files-found: error
+          retention-days: 5
+
+  macos:
+    needs: check
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: go run "$MYGO@$(go list -m -f '{{.Version}}' github.com/egoist/mygo)" build -platform darwin/arm64,darwin/amd64 -o out
+      - name: Collect
+        run: |
+          mkdir dist
+          for arch in arm64 amd64; do
+            hdiutil verify "out/darwin-$arch/kaijuan-${VERSION}-$arch.dmg"
+            cp "out/darwin-$arch/kaijuan-${VERSION}-$arch.dmg" dist/
+            ditto -c -k --norsrc --keepParent "out/darwin-$arch/开卷.app" "dist/kaijuan-v${VERSION}-darwin-$arch.zip"
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: dist/
+          if-no-files-found: error
+          retention-days: 5
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [check, linux-windows, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          test "$(ls | wc -l)" -eq 11
+          sha256sum * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          cat SHA256SUMS
+      - name: Publish
+        run: |
+          gh release create "v$VERSION" --verify-tag --draft \
+            --title "开卷 v$VERSION" --notes-file "docs/releases/v$VERSION.md" dist/*
+          gh release edit "v$VERSION" --draft=false --latest

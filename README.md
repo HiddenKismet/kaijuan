@@ -129,6 +129,8 @@ Linux 需要 GTK 4.14 或更新。macOS 应用没有经过 Apple 签名或公证
 GOFLAGS=-tags=mygo_nowebview go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.19 build -platform darwin/arm64,darwin/amd64,windows/amd64,linux/amd64
 ```
 
+发布新版本：改 `mygo.json` 里的版本号，写好 `docs/releases/v版本号.md`，合并到 `main` 后推送同名标签，例如 `git push origin v0.4.0`。GitHub Actions 会打好三个平台的安装包并发布。改版本号的 PR 也会先试打一遍包，但不发布。
+
 跑起来很简单：
 
 ```powershell
